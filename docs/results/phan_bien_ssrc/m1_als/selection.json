@@ -1,0 +1,43 @@
+{
+  "base": "implicit_als (locked, seed 42)",
+  "base_validation_ndcg_at_10": 0.19743316124043386,
+  "winner": {
+    "lambda": 0.75,
+    "beta": 0.5,
+    "precision": 0.09651474530831099,
+    "recall": 0.2137265415549598,
+    "ndcg": 0.18962383545746606,
+    "catalog_coverage": 0.06500844265489024,
+    "gini": 0.9727125733051922,
+    "arp": 103.90782841823057,
+    "novelty": 10.256495799132908,
+    "ild": 0.8412182871956396,
+    "ild_users": 1865,
+    "returned_positions": 18650,
+    "short_list_users": 0,
+    "empty_list_users": 0,
+    "full_list_rate": 1.0
+  },
+  "matched_ablations": {
+    "base": [
+      1.0,
+      0.0
+    ],
+    "diversity_only": [
+      0.75,
+      0.0
+    ],
+    "popularity_only": [
+      1.0,
+      0.5
+    ],
+    "full": [
+      0.75,
+      0.5
+    ]
+  },
+  "feasible_full_variants": 3,
+  "full_variants": 6,
+  "rule": "full variants only; validation NDCG@10 drop <= 5%; min ARP, then max ILD, max NDCG, lambda, beta (musicrec.evaluation.m1)",
+  "frozen_before_confirmation_and_test": true
+}

@@ -1,0 +1,29 @@
+{
+  "phase": "ease-validation",
+  "created_at_utc": "2026-11-30T02:40:53.290643+00:00",
+  "post_lock_test_analysis": true,
+  "whole_run_seconds": 676.6049670000211,
+  "runtime": {
+    "python": "3.11.9",
+    "platform": "Windows-10-10.0.26200-SP0",
+    "processor": "Intel64 Family 6 Model 140 Stepping 1, GenuineIntel",
+    "cpu_count": 8,
+    "blas_threads": {
+      "OPENBLAS_NUM_THREADS": "1",
+      "OMP_NUM_THREADS": "1"
+    },
+    "numpy": "2.4.6",
+    "scipy": "1.17.1",
+    "pandas": "2.3.3",
+    "pyarrow": "19.0.1",
+    "implicit": "0.7.3",
+    "git_sha": "41aa63bbfe7ce58de7a6e124d4eec2b1efe457c4",
+    "git_status": " D docs/bai-bao-ssrc/~$oTrongNguyen_LeKhacGiaKhang_KhuyenNghiNgheSi_BaiBao_SSRC_v1_18-11-2026.docx\n M docs/bao-cao/33_BaoCaoKhoaLuan_CaoTrongNguyen_LeKhacGiaKhang_v22_11-11-2026.docx\n?? docs/tai-lieu-tham-khao/bai-bao-trich-dan-v21/\n?? scripts/run_phan_bien_ssrc.py\n?? src/musicrec/recommenders/ease.py\n?? tests/unit/test_ease.py\n",
+    "command": [
+      "scripts/run_phan_bien_ssrc.py",
+      "ease-validation",
+      "--name",
+      "ease_20261130"
+    ]
+  }
+}

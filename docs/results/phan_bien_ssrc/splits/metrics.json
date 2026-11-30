@@ -1,0 +1,62 @@
+{
+  "phase": "splits",
+  "split_seeds": [
+    42,
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "model_seed": 42,
+  "m1_als_parameters": [
+    0.75,
+    0.5
+  ],
+  "ease_regularization": 50.0,
+  "configs": "locked on split 42; no retuning on the new splits",
+  "created_at_utc": "2026-11-30T03:15:49.752470+00:00",
+  "checks": {
+    "split42_train_equals_official": true,
+    "split42_train_log_count_max_abs_diff": 1.7763568394002505e-15,
+    "split42_validation_equals_official": true,
+    "split42_validation_log_count_max_abs_diff": 0.0,
+    "split42_test_equals_official": true,
+    "split42_test_log_count_max_abs_diff": 0.0
+  },
+  "whole_run_seconds": 2082.8303977999894,
+  "runtime": {
+    "python": "3.11.9",
+    "platform": "Windows-10-10.0.26200-SP0",
+    "processor": "Intel64 Family 6 Model 140 Stepping 1, GenuineIntel",
+    "cpu_count": 8,
+    "blas_threads": {
+      "OPENBLAS_NUM_THREADS": "1",
+      "OMP_NUM_THREADS": "1"
+    },
+    "numpy": "2.4.6",
+    "scipy": "1.17.1",
+    "pandas": "2.3.3",
+    "pyarrow": "19.0.1",
+    "implicit": "0.7.3",
+    "git_sha": "41aa63bbfe7ce58de7a6e124d4eec2b1efe457c4",
+    "git_status": " D docs/bai-bao-ssrc/~$oTrongNguyen_LeKhacGiaKhang_KhuyenNghiNgheSi_BaiBao_SSRC_v1_18-11-2026.docx\n M docs/bao-cao/33_BaoCaoKhoaLuan_CaoTrongNguyen_LeKhacGiaKhang_v22_11-11-2026.docx\n?? docs/tai-lieu-tham-khao/bai-bao-trich-dan-v21/\n?? scripts/run_phan_bien_ssrc.py\n?? src/musicrec/recommenders/ease.py\n?? tests/unit/test_ease.py\n",
+    "command": [
+      "scripts/run_phan_bien_ssrc.py",
+      "splits",
+      "--name",
+      "splits_20261130",
+      "--split-seeds",
+      "42",
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "--m1-run",
+      "outputs/phan_bien_ssrc/m1_als_20261130",
+      "--ease-run",
+      "outputs/phan_bien_ssrc/ease_20261130"
+    ]
+  }
+}

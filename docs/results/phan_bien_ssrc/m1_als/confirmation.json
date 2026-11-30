@@ -1,0 +1,9 @@
+{
+  "per_seed_within_5pct": {
+    "42": true,
+    "43": true,
+    "44": true
+  },
+  "mean_within_5pct": true,
+  "passed": true
+}
