@@ -109,7 +109,7 @@ Bài v3 dài 7 trang. Sau khi thêm Bảng VII, đoạn M1 trên ALS, giải th�
 
 ## Ghi chú đồng bộ báo cáo khóa luận (v25)
 
-Mình **chưa sửa** khóa luận. Các chỗ dưới đây sẽ lệch với bài báo v4 nếu giữ nguyên, nên cần sửa khi nhóm duyệt. Vị trí lấy theo `33_BaoCaoKhoaLuan_..._v25_28-11-2026.docx`.
+**Đã đồng bộ ở khóa luận v26 (30/11/2026)** theo bảng dưới, dựng bằng `docs/bao-cao/nguon_v26/dung_v26.ps1`. Phân tích mới nằm ở mục 4.11.4–4.11.6 (Bảng 4.20–4.22). Vị trí lấy theo `33_BaoCaoKhoaLuan_..._v25_28-11-2026.docx`.
 
 | Vị trí trong khóa luận v25 | Nội dung hiện tại | Đề xuất đồng bộ |
 | --- | --- | --- |

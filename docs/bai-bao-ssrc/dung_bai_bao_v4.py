@@ -227,8 +227,8 @@ M1_ALS_PARAGRAPH = (
     "chỉ thay mô hình nền bằng ALS đã khóa, cấu hình được chọn vẫn là λ = 0,75, β = 0,5 (3 trên 6 cấu hình có cả hai "
     "thành phần thỏa ngưỡng giảm 5%). Trên tập kiểm thử, M1 giảm ARP của ALS từ 131,97 xuống 99,08 (24,92%) và tăng "
     "độ bao phủ từ 5,14% lên 6,65%, nhưng NDCG@10 giảm từ 0,2175 xuống 0,2080 (chênh lệch −0,0095, KTC 95% "
-    "[−0,0131; −0,0060], p Holm &lt; 10^{−5}); KTC 90% [−0,0125; −0,0064] vượt biên 5% (±0,0109), nên không tương đương "
-    "mô hình nền (chỉ tương đương ở biên 10%), dù vẫn cao hơn PureSVD 0,0252 (p Holm &lt; 10^{−9}). Biến thể chỉ phạt phổ "
+    "[−0,0131; −0,0060], p Holm &lt; 0,001); KTC 90% [−0,0125; −0,0064] vượt biên 5% (±0,0109), nên không tương đương "
+    "mô hình nền (chỉ tương đương ở biên 10%), dù vẫn cao hơn PureSVD 0,0252 (p Holm &lt; 0,001). Biến thể chỉ phạt phổ "
     "biến (λ = 1, β = 0,5) giữ NDCG@10 0,2157 với ARP 110,94 nhưng nằm ngoài tập mà quy tắc chọn xét. Trên nền mạnh hơn, "
     "M1 giảm mạnh thiên lệch độ phổ biến với chi phí khoảng 4% NDCG@10."
 )

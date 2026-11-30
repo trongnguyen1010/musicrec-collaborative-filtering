@@ -229,7 +229,7 @@ ROWS = [
     [
         "B.7.2",
         "Mô hình đối sánh: implicit ALS đạt NDCG@10 0,2175, cao hơn PureSVD, có độ bao phủ và ILD cao hơn, ARP thấp hơn M1. Nên thử M1 trên ALS để xác định giá trị bổ sung của tái xếp hạng.",
-        "Đã áp dụng M1 trên ALS, giữ nguyên lưới tham số, quy tắc chọn đặt trước và cách xác nhận trên hạt giống 43, 44; cấu hình được chọn vẫn là λ = 0,75, β = 0,5. Trên tập kiểm thử, M1 giảm ARP của ALS từ 131,97 xuống 99,08 (24,92%) và tăng độ bao phủ từ 5,14% lên 6,65%. Đổi lại, NDCG@10 giảm từ 0,2175 xuống 0,2080 (−0,0095, KTC 95% [−0,0131; −0,0060], p Holm < 10^{−5}), không tương đương ở biên 5% và chỉ tương đương ở biên 10%. M1 trên ALS vẫn cao hơn PureSVD 0,0252. Như vậy, trên mô hình nền mạnh hơn, giá trị bổ sung của M1 là giảm mạnh thiên lệch độ phổ biến với chi phí khoảng 4% NDCG@10. Kết quả lặp lại ở cả sáu phép chia (ARP giảm 24,92–25,64%).",
+        "Đã áp dụng M1 trên ALS, giữ nguyên lưới tham số, quy tắc chọn đặt trước và cách xác nhận trên hạt giống 43, 44; cấu hình được chọn vẫn là λ = 0,75, β = 0,5. Trên tập kiểm thử, M1 giảm ARP của ALS từ 131,97 xuống 99,08 (24,92%) và tăng độ bao phủ từ 5,14% lên 6,65%. Đổi lại, NDCG@10 giảm từ 0,2175 xuống 0,2080 (−0,0095, KTC 95% [−0,0131; −0,0060], p Holm < 0,001), không tương đương ở biên 5% và chỉ tương đương ở biên 10%. M1 trên ALS vẫn cao hơn PureSVD 0,0252. Như vậy, trên mô hình nền mạnh hơn, giá trị bổ sung của M1 là giảm mạnh thiên lệch độ phổ biến với chi phí khoảng 4% NDCG@10. Kết quả lặp lại ở cả sáu phép chia (ARP giảm 24,92–25,64%).",
         "Tóm tắt (tr. 1); Đóng góp 2) (tr. 2); Bảng III, dòng “M1 trên ALS” (tr. 5); Mục IV-D, đoạn “M1 trên ALS” (tr. 5); Bảng VII (tr. 6); Mục V, hạn chế (v) (tr. 7); Mục VI (tr. 7)",
     ],
     [
