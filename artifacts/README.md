@@ -7,7 +7,7 @@ kiến có model, ID mapping, biến đổi đầu vào, metadata, metrics, conf
 buộc; không commit model lớn vào Git.
 
 Các lần thử trước khi chọn mô hình lưu trong run riêng, không ghi đè. Chỉ thực hiện
-đóng gói khi đến bước prototype theo [kế hoạch hiện hành](../docs/WEEKLY_IMPLEMENTATION_PLAN.md).
+đóng gói khi đến bước prototype theo kế hoạch của dự án.
 
 ## Gói demo trong Git
 

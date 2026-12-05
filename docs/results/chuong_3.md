@@ -1,6 +1,6 @@
 # Kết quả Chương 3: chạy lại dữ liệu và đối chiếu số liệu
 
-Ngày chạy: 26/10/2026. Nhánh `claude/project-thread-n6skg7`. Phạm vi: bước 3.1 và 3.2 trong [ROADMAP](../ROADMAP.md#chương-3-phân-tích-bài-toán-và-phương-pháp-đề-xuất). Bước 3.3 (tài liệu hóa thiết kế 3.6–3.8) đang chờ trả lời câu hỏi Q3–Q7 nên chưa làm.
+Ngày chạy: 26/10/2026. Phạm vi: bước 3.1 và 3.2 trong [ROADMAP](../ROADMAP.md#chương-3-phân-tích-bài-toán-và-phương-pháp-đề-xuất). Bước 3.3 (tài liệu hóa thiết kế 3.6–3.8) đang chờ trả lời câu hỏi Q3–Q7 nên chưa làm.
 
 ## Tóm tắt
 

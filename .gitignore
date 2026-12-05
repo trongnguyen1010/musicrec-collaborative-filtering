@@ -47,3 +47,16 @@ docs/bao-cao/
 docs/bai-bao-ssrc/
 docs/tai-lieu-tham-khao/khao-sat-huong-moi/
 docs/results/bao_cao_*.md
+# Internal process notes, kept on the local machine only
+DEVELOPMENT_RULES.md
+CHANGELOG.md
+PROJECT_STRUCTURE.md
+SHA256SUMS_checkpoints_demo.txt
+docs/ROADMAP.md
+docs/WEEKLY_IMPLEMENTATION_PLAN.md
+docs/PROGRESS_TRACKING_GUIDE.md
+docs/KE_HOACH_PROTOTYPE_DEMO.md
+docs/SEMINAR_CHUONG_1_2.md
+docs/tai-lieu-tham-khao/
+docs/results/doi_chieu_commit_sau_viet_lai.md
+frontend/AGENTS.md
