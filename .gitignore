@@ -32,3 +32,13 @@ artifacts/releases/*
 .idea/
 Thumbs.db
 .DS_Store
+
+# Report, paper and reference files live on the team drive, not in Git
+*.docx
+*.pptx
+*.pdf
+~$*
+docs/bao-cao/nguon_v*/
+docs/bai-bao-ssrc/*.py
+docs/results/chuong_5/hinh_giao_dien_*/
+docs/bao-cao/thong_tin_nop_*.tsv
