@@ -1,682 +1,417 @@
 "use client";
 
-import { AnimatePresence, motion } from "motion/react";
-import { useMemo, useState, type ReactNode } from "react";
-import { ListenerBar, listenerShare, RecommendationList } from "@/components/recommendation-list";
-import {
-  ArtistAvatar,
-  Badge,
-  Card,
-  Counter,
-  Notice,
-  Pager,
-  Segmented,
-  Spinner,
-  Sweep,
-  usePaged,
-} from "@/components/ui";
-import {
-  api,
-  type Artist,
-  type Recommendation,
-  type RecommendResponse,
-  type UserHistory,
-} from "@/lib/api";
-import { int, num, signedPct } from "@/lib/format";
-import { m1Grid, warm } from "@/lib/results";
+import Link from "next/link";
+import { useState } from "react";
+import { ArtistAvatar, Badge, Card, Notice, Segmented, Spinner } from "@/components/ui";
+import { api, type Artist, type ExistingModel, type Recommendation, type RecommendResponse } from "@/lib/api";
+import { int, MODEL_NAMES, num, pct, signedPct } from "@/lib/format";
+import { m1Grid, results, warm } from "@/lib/results";
 import { useApi } from "@/lib/use-api";
+import { K_OPTIONS, useProfileSelection } from "./profile-selection";
+import { RankComparison } from "./rank-comparison";
+import { ErrorGroups } from "./error-groups";
+import { DatasetIntro } from "@/components/dataset-intro";
 
-type Mode = "compare" | "als";
-const K_OPTIONS = ["5", "10", "20"] as const;
-const LAMBDAS = ["0.5", "0.75", "1"] as const;
-const BETAS = ["0", "0.1", "0.25", "0.5"] as const;
-const PINNED = { lambda: "0.75", beta: "0.5" } as const;
-const ROW = 60;
-const CONTROL = "h-10";
-
-const fmt1 = (v: number) => num(v, 1);
-const fmtInt = (v: number) => int(v);
-const fmtPct = (v: number) => `${v > 0 ? "+" : ""}${num(v, 1)}%`;
-
-/**
- * Users to replay in a presentation, read from outputs/demo/truong_hop_sai_20261205/truong_hop.json
- * (scripts/tim_truong_hop_sai.py, K = 10, M1 at the pinned configuration).
- */
 const EXAMPLES = [
-  { user: "1788", label: "trúng 5/5" },
-  { user: "286", label: "trúng 5/5" },
-  { user: "1002", label: "trượt cả 3 mô hình" },
-  { user: "1018", label: "trượt, nghe metal ít người nghe" },
-  { user: "1014", label: "PureSVD trượt, M1 trúng" },
-] as const;
+  { id: "1788", label: "PureSVD khớp đủ" },
+  { id: "1002", label: "Cả ba mô hình trượt" },
+  { id: "1014", label: "M1 tìm thêm mục khớp" },
+];
+const MODELS: ExistingModel[] = ["pure_svd", "m1", "implicit_als"];
+const LAMBDAS = ["0.5", "0.75", "1.00"] as const;
+const BETAS = ["0", "0.10", "0.25", "0.50"] as const;
+const PINNED = { lambda: "0.75", beta: "0.50" } as const;
 
-/** Binary NDCG@K against the official test artists, as in the evaluator. */
-function ndcg(items: Recommendation[], targets: Set<string>): number {
-  const ideal = Array.from({ length: Math.min(items.length, targets.size) }, (_, r) => 1 / Math.log2(r + 2));
-  const best = ideal.reduce((a, b) => a + b, 0);
-  const dcg = items.reduce((sum, item, r) => sum + (targets.has(item.item_id) ? 1 / Math.log2(r + 2) : 0), 0);
-  return best ? dcg / best : 0;
+// K=10, seed 42, from outputs/demo/truong_hop_sai_20261205/truong_hop.json.
+const ZERO_HITS = { pure_svd: 824, m1: 819, implicit_als: 655 };
+
+const controlClass =
+  "min-h-10 rounded-lg border border-border bg-bg px-3 text-sm text-text focus-visible:outline-ice";
+
+function hitCount(items: Recommendation[], targets: Set<string>) {
+  return items.filter((item) => targets.has(item.item_id)).length;
 }
 
-export function ExistingUser() {
-  const users = useApi("users", api.users);
-  const [picked, setPicked] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
-  const [mode, setMode] = useState<Mode>("compare");
-  const [k, setK] = useState<(typeof K_OPTIONS)[number]>("10");
+function ndcg(items: Recommendation[], targets: Set<string>) {
+  const ideal = Array.from({ length: Math.min(items.length, targets.size) }, (_, i) => 1 / Math.log2(i + 2));
+  const best = ideal.reduce((sum, gain) => sum + gain, 0);
+  const gain = items.reduce((sum, item, i) => sum + (targets.has(item.item_id) ? 1 / Math.log2(i + 2) : 0), 0);
+  return best ? gain / best : 0;
+}
+
+export function ExistingUser({ view }: { view: "audit" | "compare" }) {
+  const comparing = view === "compare";
+  const { selectedId, selectProfile, k, setK } = useProfileSelection();
+  const [draft, setDraft] = useState<string | null>(null);
+  const [auditModel, setAuditModel] = useState<ExistingModel>("pure_svd");
   const [lambda, setLambda] = useState<(typeof LAMBDAS)[number]>(PINNED.lambda);
   const [beta, setBeta] = useState<(typeof BETAS)[number]>(PINNED.beta);
   const [applied, setApplied] = useState(true);
-  const [reveal, setReveal] = useState(false);
-  const userId = picked ?? users.data?.[0]?.user_id ?? null;
-  const known = useMemo(() => new Set(users.data?.map((u) => u.user_id)), [users.data]);
-  // M1 with lambda = 1, beta = 0 keeps the PureSVD order exactly (tested in the backend).
-  const point = applied ? { lambda, beta } : { lambda: "1", beta: "0" };
+  const [detailsOpen, setDetailsOpen] = useState(false);
 
-  const history = useApi(userId && `history:${userId}`, () => api.history(userId!, 20));
-  const base = useApi(userId && mode === "compare" && `base:${userId}:${k}`, () =>
-    api.recommend({ user_id: userId!, k: Number(k), model: "pure_svd" }),
+  const users = useApi("users", api.users);
+  const userId = users.data?.find((user) => user.user_id === selectedId)?.user_id ?? users.data?.[0]?.user_id;
+  const model = comparing ? "pure_svd" : auditModel;
+  const point = applied ? { lambda: Number(lambda), beta: Number(beta) } : { lambda: 1, beta: 0 };
+  const ranking = useApi(userId ? `ranking:${userId}:${model}:${k}` : null, () =>
+    api.recommend({ user_id: userId!, k: Number(k), model }),
   );
-  const reranked = useApi(
-    userId && mode === "compare" && `m1:${userId}:${k}:${point.lambda}:${point.beta}`,
-    () =>
-      api.recommend({
-        user_id: userId!,
-        k: Number(k),
-        model: "m1",
-        m1_lambda: Number(point.lambda),
-        m1_beta: Number(point.beta),
-      }),
+  const reranked = useApi(comparing && userId ? `m1:${userId}:${k}:${point.lambda}:${point.beta}` : null, () =>
+    api.recommend({
+      user_id: userId!,
+      k: Number(k),
+      model: "m1",
+      m1_lambda: point.lambda,
+      m1_beta: point.beta,
+    }),
   );
-  const als = useApi(userId && mode === "als" && `als:${userId}:${k}`, () =>
-    api.recommend({ user_id: userId!, k: Number(k), model: "implicit_als" }),
-  );
-  const targets = useApi(userId && reveal && `test:${userId}`, () => api.testTargets(userId!));
-  const answer = reveal && targets.data ? targets.data.items : null;
-  const hits = useMemo(() => (answer ? new Set(answer.map((a) => a.item_id)) : undefined), [answer]);
+  const targetResponse = useApi(userId ? `targets:${userId}` : null, () => api.testTargets(userId!));
+  const history = useApi(detailsOpen && userId ? `history:${userId}` : null, () => api.history(userId!, 20));
+  const targets = targetResponse.data?.items;
+  const targetIds = targets && new Set(targets.map((artist) => artist.item_id));
+  const error = users.error ?? ranking.error ?? reranked.error ?? targetResponse.error;
+  const busy = users.loading || ranking.loading || reranked.loading || targetResponse.loading;
+  const invalidId = draft && users.data && !users.data.some((user) => user.user_id === draft);
 
-  function choose(value: string) {
-    setDraft(value);
-    if (known.has(value)) setPicked(value);
+  function pick(id: string) {
+    selectProfile(id);
+    setDraft(null);
   }
 
-  function random() {
-    if (!users.data?.length) return;
-    const user = users.data[Math.floor(Math.random() * users.data.length)].user_id;
-    setPicked(user);
-    setDraft(user);
+  function pickRandom() {
+    const others = users.data?.filter((user) => user.user_id !== userId);
+    if (others?.length) pick(others[Math.floor(Math.random() * others.length)].user_id);
   }
 
-  const error = users.error ?? base.error ?? reranked.error ?? als.error ?? targets.error;
   return (
-    <div className="space-y-6">
-      <header className="rise space-y-2">
-        <p className="font-mono text-sm tracking-widest text-ice">WARM START</p>
-        <h1 className="text-3xl font-bold tracking-tight">Người dùng có sẵn</h1>
-        <p className="max-w-2xl text-muted">
-          So sánh danh sách của PureSVD và của M1 cho cùng một người dùng. Nghệ sĩ người đó đã nghe
-          không bao giờ được gợi ý lại.
-        </p>
+    <div className="space-y-5 lg:space-y-6">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-2">
+          <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
+            {comparing ? "M1 thay đổi gì?" : "Gợi ý khớp bao nhiêu?"}
+          </h1>
+          <p className="max-w-3xl text-muted">
+            {comparing
+              ? "So sánh cùng một hồ sơ trước và sau khi M1 tái xếp hạng nghệ sĩ."
+              : "Đối chiếu gợi ý với những nghệ sĩ người dùng đã nghe trong phần dữ liệu dành để kiểm thử."}
+          </p>
+        </div>
+        <Link
+          href={comparing ? "/nguoi-moi" : "/nguoi-dung"}
+          className="hidden shrink-0 rounded-xl bg-ice px-4 py-2 text-sm font-semibold text-bg hover:bg-lilac sm:inline-block"
+        >
+          {comparing ? "Thử với nghệ sĩ bạn thích" : "Xem M1 thay đổi gì"} <span aria-hidden>→</span>
+        </Link>
       </header>
 
-      {error && <Notice tone="danger">{error}</Notice>}
+      {!comparing && <DatasetIntro />}
 
-      <Card className="z-20 space-y-4 shadow-[0_8px_24px_rgba(0,0,0,0.35)] lg:sticky lg:top-16">
-        <div className="flex flex-wrap items-end gap-x-8 gap-y-4">
-        <Field label="Người dùng">
+      <Card className="flex flex-wrap items-end gap-x-6 gap-y-3 max-sm:gap-x-3 max-sm:p-4">
+        <div className="space-y-1.5">
+          <label htmlFor="demo-profile" className="block text-sm font-medium">Mã hồ sơ</label>
           <div className="flex gap-2">
             <input
-              list="user-ids"
-              value={draft || userId || ""}
-              onChange={(e) => choose(e.target.value.trim())}
-              aria-label="User ID"
-              className={`${CONTROL} no-picker w-28 rounded-xl border border-border bg-bg/60 px-3 font-mono`}
+              id="demo-profile"
+              list="demo-profiles"
+              value={draft ?? userId ?? selectedId}
+              onChange={(event) => {
+                const id = event.target.value.trim();
+                if (users.data?.some((user) => user.user_id === id)) pick(id);
+                else setDraft(id);
+              }}
+              disabled={!users.data?.length}
+              aria-invalid={Boolean(invalidId)}
+              aria-describedby={invalidId ? "invalid-demo-profile" : undefined}
               inputMode="numeric"
+              className={controlClass + " w-24 font-mono max-sm:w-18"}
             />
+            <datalist id="demo-profiles">
+              {users.data?.map((user) => <option key={user.user_id} value={user.user_id} />)}
+            </datalist>
             <button
-              onClick={random}
-              className={`${CONTROL} rounded-xl border border-border bg-white/5 px-4 text-sm hover:border-ice`}
+              type="button"
+              disabled={!users.data || users.data.length < 2}
+              onClick={pickRandom}
+              className={controlClass + " hidden text-muted hover:border-ice disabled:opacity-50 sm:inline-block"}
             >
               Ngẫu nhiên
             </button>
           </div>
-          <datalist id="user-ids">
-            {users.data?.map((u) => (
-              <option key={u.user_id} value={u.user_id}>{`${u.history_size} nghệ sĩ`}</option>
-            ))}
-          </datalist>
-        </Field>
-        <Field label="Chế độ">
-          <Segmented
-            label="Chế độ"
-            value={mode}
-            onChange={setMode}
-            options={[
-              { value: "compare", label: "PureSVD và M1" },
-              { value: "als", label: "Implicit ALS" },
-            ]}
-          />
-        </Field>
-        <Field label="Số gợi ý K">
-          <Segmented
-            label="Số gợi ý K"
-            value={k}
-            onChange={setK}
-            options={K_OPTIONS.map((value) => ({ value, label: value }))}
-          />
-        </Field>
-        <Field label="Đáp án tập test">
-          <Toggle on={reveal} onChange={setReveal} />
-        </Field>
         </div>
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="text-muted">Ví dụ:</span>
-          {EXAMPLES.map((e) => (
-            <button
-              key={e.user}
-              onClick={() => choose(e.user)}
-              className={`rounded-full border px-3 py-1 hover:border-ice ${userId === e.user ? "border-ice text-ice" : "border-border"}`}
+        {!comparing && (
+          <div className="space-y-1.5">
+            <label htmlFor="audit-model" className="block text-sm font-medium">Mô hình</label>
+            <select
+              id="audit-model"
+              value={auditModel}
+              onChange={(event) => setAuditModel(event.target.value as ExistingModel)}
+              className={controlClass}
             >
-              <span className="font-mono">{e.user}</span> <span className="text-muted">· {e.label}</span>
-            </button>
-          ))}
-        </div>
-        {mode === "compare" && (
-          <div className="flex flex-wrap items-end gap-x-8 gap-y-4 border-t border-border pt-4">
-            <M1Inputs
-              applied={applied}
-              setApplied={setApplied}
-              lambda={lambda}
-              setLambda={setLambda}
-              beta={beta}
-              setBeta={setBeta}
-            />
-            {base.latest && reranked.latest && (
-              <LiveStats base={base.latest} m1={reranked.latest} applied={applied} />
-            )}
+              {MODELS.map((value) => <option value={value} key={value}>{MODEL_NAMES[value]}</option>)}
+            </select>
           </div>
         )}
-      </Card>
-      {draft && !known.has(draft) && users.data && (
-        <p className="text-sm text-danger">Không có user {draft} trong tập train.</p>
-      )}
-
-      <div className="grid items-start gap-6 lg:grid-cols-[16rem_1fr]">
-        <History history={history.data} loading={history.loading} />
-        <div className="min-w-0 space-y-6">
-          {mode === "compare" && (
-            <>
-              <ValidationNote applied={applied} lambda={lambda} beta={beta} />
-              {(base.loading || reranked.loading) && !reranked.latest && (
-                <Spinner label="Đang gợi ý" />
-              )}
-              {answer && hits && base.data && reranked.data && (
-                <TestCheck
-                  answer={answer}
-                  lists={[
-                    { name: "PureSVD", tone: "text-ice", items: base.data.recommendations },
-                    { name: applied ? "M1" : "M1 tắt", tone: "text-mint", items: reranked.data.recommendations },
-                  ]}
-                />
-              )}
-              {base.latest && reranked.latest && (
-                <Comparison base={base.latest} m1={reranked.latest} applied={applied} hits={hits} />
-              )}
-            </>
-          )}
-          {mode === "als" && als.loading && !als.latest && <Spinner label="Đang gợi ý" />}
-          {mode === "als" && answer && hits && als.data && (
-            <TestCheck
-              answer={answer}
-              lists={[{ name: "Implicit ALS", tone: "text-ice", items: als.data.recommendations }]}
-            />
-          )}
-          {mode === "als" && als.latest && (
-            <AlsList data={als.latest} userId={userId ?? ""} hits={hits} />
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="space-y-1.5">
-      <span className="block text-sm text-muted">{label}</span>
-      <div className="flex h-10 items-center">{children}</div>
-    </div>
-  );
-}
-
-function History({ history, loading }: { history?: UserHistory; loading: boolean }) {
-  const [expanded, setExpanded] = useState(false);
-  const items = history?.items.slice(0, expanded ? 20 : 8) ?? [];
-  return (
-    <Card>
-      <h2 className="font-semibold">Đã nghe</h2>
-      {loading && <Spinner />}
-      {history && (
-        <>
-          <p className="mb-3 text-sm text-muted">{int(history.total)} nghệ sĩ, nghe nhiều nhất trước</p>
-          <ul className="space-y-2.5">
-            {items.map((item) => (
-              <li key={item.item_id} className="flex items-center gap-2.5">
-                <ArtistAvatar name={item.name} src={item.picture_url} size={30} />
-                <span className="min-w-0 flex-1 truncate">{item.name}</span>
-                {item.split === "validation" && <Badge>val</Badge>}
-              </li>
-            ))}
-          </ul>
-          {history.items.length > 8 && (
-            <button
-              onClick={() => setExpanded(!expanded)}
-              className="mt-3 text-sm text-ice hover:underline"
+        <div className="min-w-0 space-y-1.5">
+          <p className="hidden text-sm font-medium sm:block">Hồ sơ mẫu</p>
+          <label className="block space-y-1.5 sm:hidden">
+            <span className="block text-sm font-medium">Hồ sơ mẫu</span>
+            <select
+              value={EXAMPLES.some(({ id }) => id === userId) ? userId : ""}
+              onChange={(event) => pick(event.target.value)}
+              disabled={!users.data?.length}
+              className={controlClass + " max-w-full"}
             >
-              {expanded ? "Thu gọn" : "Xem thêm"}
-            </button>
-          )}
-        </>
-      )}
-    </Card>
-  );
-}
-
-function Toggle({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <button
-      role="switch"
-      aria-checked={on}
-      onClick={() => onChange(!on)}
-      className="flex items-center gap-3 font-medium"
-    >
-      <span className={`relative h-6 w-11 rounded-full transition-colors ${on ? "bg-mint" : "bg-white/15"}`}>
-        <motion.span
-          layout
-          transition={{ type: "spring", stiffness: 500, damping: 30 }}
-          className={`absolute top-0.5 size-5 rounded-full bg-white ${on ? "right-0.5" : "left-0.5"}`}
-        />
-      </span>
-      {on ? "Bật" : "Tắt"}
-    </button>
-  );
-}
-
-/**
- * The user's official test artists next to each list: hits, NDCG@K and which artists were
- * found. The models never see these artists; they are fetched only to grade the lists.
- */
-function TestCheck({
-  answer,
-  lists,
-}: {
-  answer: Artist[];
-  lists: { name: string; tone: string; items: Recommendation[] }[];
-}) {
-  const targets = new Set(answer.map((a) => a.item_id));
-  const found = lists.map((l) => new Set(l.items.map((i) => i.item_id)));
-  return (
-    <Card className="space-y-4">
-      <div>
-        <h2 className="font-semibold">Đối chiếu với tập kiểm thử</h2>
-        <p className="text-sm text-muted">
-          Nghệ sĩ người dùng nghe trong tập test, mô hình không được thấy khi gợi ý. Chỉ tính nghệ sĩ
-          có trong tập train, như đánh giá chính thức.
-        </p>
-      </div>
-      {answer.length === 0 ? (
-        <p className="text-sm text-muted">Người dùng này không có nghệ sĩ nào trong tập test.</p>
-      ) : (
-        <>
-          <div className="flex flex-wrap gap-x-8 gap-y-3">
-            {lists.map((l) => {
-              const hit = l.items.filter((i) => targets.has(i.item_id)).length;
-              return (
-                <div key={l.name} className="space-y-1">
-                  <span className={`block text-sm font-semibold ${l.tone}`}>{l.name}</span>
-                  <p className="flex items-baseline gap-3">
-                    <span className={`text-2xl font-bold ${hit ? "text-mint" : "text-blush"}`}>
-                      {hit}/{l.items.length}
-                    </span>
-                    <span className="text-sm text-muted">trúng</span>
-                    <span className="font-mono text-sm">
-                      NDCG@{l.items.length} = {num(ndcg(l.items, targets), 3)}
-                    </span>
-                  </p>
-                </div>
-              );
-            })}
+              <option value="" disabled>Chọn hồ sơ mẫu</option>
+              {EXAMPLES.map(({ id, label }) => (
+                <option key={id} value={id} disabled={!users.data?.some((user) => user.user_id === id)}>
+                  {label} · {id}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="hidden flex-wrap gap-2 sm:flex">
+            {EXAMPLES.map(({ id, label }) => (
+              <button
+                type="button"
+                key={id}
+                onClick={() => pick(id)}
+                aria-pressed={userId === id}
+                disabled={!users.data?.some((user) => user.user_id === id)}
+                className={`min-h-10 rounded-lg border px-3 text-left text-sm disabled:opacity-45 ${userId === id ? "border-ice/60 bg-ice-soft" : "border-border bg-bg hover:border-ice"}`}
+              >
+                {label} <span className="font-mono text-xs text-muted">· {id}</span>
+              </button>
+            ))}
           </div>
-          <ul className="flex flex-wrap gap-2">
-            {answer.map((a) => {
-              const by = lists.filter((_, i) => found[i].has(a.item_id)).map((l) => l.name);
+        </div>
+        {invalidId && <p id="invalid-demo-profile" className="w-full text-sm text-danger">Không tìm thấy hồ sơ {draft}. Đang hiển thị hồ sơ {userId}.</p>}
+      </Card>
+
+      {error && <Notice tone="danger">{error}</Notice>}
+      {busy && <Spinner label="Đang tải gợi ý và dữ liệu đối chiếu" />}
+      {users.data?.length === 0 && <Notice>Không có hồ sơ để đối chiếu.</Notice>}
+
+      {ranking.data && (
+        comparing
+          ? reranked.data && (
+            <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
+              <ComparisonSummary
+                userId={userId!}
+                base={ranking.data}
+                m1={reranked.data}
+                targets={targetIds}
+                applied={applied}
+              />
+              <div className="min-w-0 xl:col-start-1 xl:row-start-1">
+                <RankComparison base={ranking.data} m1={reranked.data} applied={applied} hits={targetIds} />
+              </div>
+            </div>
+          )
+          : (
+            <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
+              <AuditSummary model={model} userId={userId!} k={Number(k)} items={ranking.data.recommendations} targets={targetIds} />
+              <div className="grid min-w-0 items-start gap-4 md:grid-cols-2 xl:col-start-1 xl:row-start-1">
+                <AuditLists items={ranking.data.recommendations} targets={targets} />
+              </div>
+            </div>
+          )
+      )}
+
+      {!comparing && <ErrorGroups model={model} />}
+
+      <details className="glass rounded-2xl px-5 py-4" onToggle={(event) => setDetailsOpen(event.currentTarget.open)}>
+        <summary className="cursor-pointer font-semibold">Chi tiết</summary>
+        <div className="mt-4 space-y-5">
+          <div className="flex flex-wrap items-start gap-4">
+            <button
+              type="button"
+              disabled={!users.data || users.data.length < 2}
+              onClick={pickRandom}
+              className={controlClass + " text-muted hover:border-ice disabled:opacity-50 sm:hidden"}
+            >
+              Hồ sơ ngẫu nhiên
+            </button>
+            <div className="space-y-1.5">
+              <p className="text-sm font-medium">Số gợi ý K</p>
+              <Segmented label="Số gợi ý K" value={k} onChange={setK} options={K_OPTIONS.map((value) => ({ value, label: value }))} />
+            </div>
+            {comparing && (
+              <>
+                <label className="flex min-h-10 items-center gap-2 text-sm">
+                  <input type="checkbox" checked={applied} onChange={(event) => setApplied(event.target.checked)} className="size-4 accent-ice" />
+                  Bật tái xếp hạng M1
+                </label>
+                <fieldset disabled={!applied} className="flex min-w-0 flex-wrap gap-4 disabled:opacity-50">
+                  <div className="space-y-1.5">
+                    <p className="text-sm font-medium">λ · độ liên quan</p>
+                    <Segmented label="Lambda" value={lambda} onChange={setLambda} options={LAMBDAS.map((value) => ({ value, label: num(Number(value), 2) }))} />
+                  </div>
+                  <div className="space-y-1.5">
+                    <p className="text-sm font-medium">β · phạt phổ biến</p>
+                    <Segmented label="Beta" value={beta} onChange={setBeta} options={BETAS.map((value) => ({ value, label: num(Number(value), 2) }))} />
+                  </div>
+                </fieldset>
+              </>
+            )}
+          </div>
+          {comparing && <ValidationNote point={point} />}
+          <div>
+            <h2 className="text-sm font-semibold">Lịch sử đã biết trước khi gợi ý</h2>
+            {history.loading && <Spinner />}
+            {history.error && <Notice tone="danger">{history.error}</Notice>}
+            {history.data && (
+              <>
+                <p className="my-2 text-sm text-muted">{int(history.data.total)} nghệ sĩ. Hiển thị các nghệ sĩ được nghe nhiều nhất.</p>
+                <ul className="flex flex-wrap gap-2">
+                  {history.data.items.map((item) => (
+                    <li key={item.item_id} className="flex items-center gap-2 rounded-lg bg-bg px-2 py-1 text-sm">
+                      <ArtistAvatar name={item.name} src={item.picture_url} size={24} />
+                      {item.name}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
+        </div>
+      </details>
+    </div>
+  );
+}
+
+function AuditSummary({ model, userId, k, items, targets }: {
+  model: ExistingModel;
+  userId: string;
+  k: number;
+  items: Recommendation[];
+  targets?: Set<string>;
+}) {
+  const hit = targets && hitCount(items, targets);
+  const benchmark = k === 10 ? warm(model) : null;
+  const evaluatedUsers = results.dataset.test_users_with_targets;
+  return (
+    <aside className="space-y-4 xl:col-start-2 xl:row-start-1">
+      <Card className="space-y-3 border-ice/30">
+        <h2 className="text-base font-medium text-muted">Hồ sơ {userId} · {MODEL_NAMES[model]}</h2>
+        {targets?.size && hit !== undefined ? (
+          <>
+            <p className="text-6xl font-bold tracking-tight tabular-nums text-ice">{hit}<span className="text-2xl text-muted"> / {items.length}</span></p>
+            <p className="text-base">
+              Gợi ý khớp. Tìm được <strong>{hit}/{targets.size}</strong> nghệ sĩ trong tập test.
+            </p>
+            <p className="border-t border-border pt-3 text-base text-muted">Điểm xếp hạng (NDCG@{k}) <strong className="ml-1 text-text">{num(ndcg(items, targets), 4)}</strong></p>
+          </>
+        ) : (
+          <p className="text-base text-muted">{targets ? "Hồ sơ này không có nghệ sĩ hợp lệ trong tập test." : "Chưa có dữ liệu đối chiếu."}</p>
+        )}
+      </Card>
+      {benchmark && (
+        <Card className="space-y-2">
+          <h2 className="text-base font-semibold">Toàn tập test · Top 10</h2>
+          <p className="text-sm text-muted">{MODEL_NAMES[model]} · seed 42</p>
+          <p className="text-base text-muted">NDCG@10 trung bình <strong className="text-text">{num(benchmark.ndcg, 4)}</strong></p>
+          <p className="text-base text-muted"><strong className="text-text">{int(ZERO_HITS[model])}/{int(evaluatedUsers)} ({pct(ZERO_HITS[model] / evaluatedUsers)})</strong> hồ sơ có 0 gợi ý khớp.</p>
+        </Card>
+      )}
+    </aside>
+  );
+}
+
+function AuditLists({ items, targets }: { items: Recommendation[]; targets?: Artist[] }) {
+  const targetIds = new Set(targets?.map((artist) => artist.item_id));
+  const recommended = new Set(items.map((item) => item.item_id));
+  return (
+    <>
+      <Card className="min-w-0 space-y-3">
+        <h2 className="font-semibold">Top {items.length} mô hình gợi ý</h2>
+        <ol className="space-y-1.5">
+          {items.map((item) => (
+            <li key={item.item_id} className={`flex min-h-11 items-center gap-2 rounded-lg px-2 py-1.5 ${targetIds.has(item.item_id) ? "bg-mint-soft" : "bg-bg/55"}`}>
+              <span className="w-5 shrink-0 text-center font-mono text-sm text-muted">{item.rank}</span>
+              <ArtistAvatar name={item.name} src={item.picture_url} size={30} />
+              <a href={item.url || undefined} target="_blank" rel="noreferrer" className="min-w-0 flex-1 wrap-anywhere text-base hover:underline">{item.name}</a>
+              {targetIds.has(item.item_id) && <Badge tone="mint">Khớp test</Badge>}
+            </li>
+          ))}
+        </ol>
+      </Card>
+      <Card className="min-w-0 space-y-3">
+        <div>
+          <h2 className="font-semibold">Nghệ sĩ đã nghe trong tập test</h2>
+          <p className="mt-1 text-base text-muted">Phần dữ liệu được giữ lại để đối chiếu gợi ý.</p>
+        </div>
+        {targets?.length ? (
+          <ul className="space-y-1.5">
+            {targets.map((artist) => {
+              const matched = recommended.has(artist.item_id);
               return (
-                <li
-                  key={a.item_id}
-                  className={`flex items-center gap-2 rounded-full py-1 pl-1 pr-3 text-sm ${by.length ? "bg-mint-soft text-mint" : "bg-surface-2 text-muted"}`}
-                >
-                  <ArtistAvatar name={a.name} src={a.picture_url} size={22} />
-                  <span className="font-medium">{a.name}</span>
-                  <span className="font-mono text-xs">{int(a.listeners)} người nghe</span>
-                  {by.length > 0 && <span className="text-xs">✓ {by.join(", ")}</span>}
+                <li key={artist.item_id} className={`flex min-h-11 items-center gap-2 rounded-lg px-2 py-1.5 ${matched ? "bg-mint-soft" : "bg-bg/55"}`}>
+                  <ArtistAvatar name={artist.name} src={artist.picture_url} size={30} />
+                  <span className="min-w-0 flex-1 wrap-anywhere text-base">{artist.name}</span>
+                  <Badge tone={matched ? "mint" : "blush"}>{matched ? "Khớp test" : "Bỏ sót"}</Badge>
                 </li>
               );
             })}
           </ul>
-        </>
-      )}
-    </Card>
-  );
-}
-
-type Lambda = (typeof LAMBDAS)[number];
-type Beta = (typeof BETAS)[number];
-
-function M1Inputs(props: {
-  applied: boolean;
-  setApplied: (v: boolean) => void;
-  lambda: Lambda;
-  setLambda: (v: Lambda) => void;
-  beta: Beta;
-  setBeta: (v: Beta) => void;
-}) {
-  const { applied, setApplied, lambda, setLambda, beta, setBeta } = props;
-  return (
-    <>
-      <Field label="M1">
-        <Toggle on={applied} onChange={setApplied} />
-      </Field>
-      <div className={`flex flex-wrap gap-x-8 gap-y-4 ${applied ? "" : "pointer-events-none opacity-40"}`}>
-        <Field label="λ · độ liên quan">
-          <Segmented
-            label="lambda"
-            value={lambda}
-            onChange={setLambda}
-            options={LAMBDAS.map((v) => ({ value: v, label: num(Number(v), 2) }))}
-          />
-        </Field>
-        <Field label="β · phạt phổ biến">
-          <Segmented
-            label="beta"
-            value={beta}
-            onChange={setBeta}
-            options={BETAS.map((v) => ({ value: v, label: num(Number(v), 2) }))}
-          />
-        </Field>
-      </div>
-    </>
-  );
-}
-
-/** Compact live numbers that stay visible in the pinned toolbar. */
-function LiveStats({
-  base,
-  m1,
-  applied,
-}: {
-  base: RecommendResponse;
-  m1: RecommendResponse;
-  applied: boolean;
-}) {
-  const m1Ids = new Set(m1.recommendations.map((r) => r.item_id));
-  const shared = base.recommendations.filter((r) => m1Ids.has(r.item_id)).length;
-  const baseMean = base.mean_listeners ?? 0;
-  const m1Mean = m1.mean_listeners ?? 0;
-  const change = baseMean ? ((m1Mean - baseMean) / baseMean) * 100 : 0;
-  return (
-    <div className="ml-auto flex flex-wrap items-end gap-x-6 gap-y-3">
-      <div className="space-y-1.5">
-        <span className="block text-sm text-muted">Người nghe trung bình</span>
-        <p className="flex h-10 items-center gap-2 text-xl font-bold">
-          <span className="text-ice">
-            <Counter value={baseMean} format={fmt1} />
-          </span>
-          <span className="text-muted">→</span>
-          <span className="text-mint">
-            <Counter value={m1Mean} format={fmt1} />
-          </span>
-          <span className={`text-base ${change < 0 ? "text-mint" : "text-muted"}`}>
-            <Counter value={change} format={fmtPct} />
-          </span>
-        </p>
-      </div>
-      <div className="space-y-1.5">
-        <span className="block text-sm text-muted">Chung{applied ? "" : " (M1 tắt)"}</span>
-        <p className="flex h-10 items-center text-xl font-bold">
-          <Counter value={shared} format={fmtInt} />
-          <span className="text-base text-muted">/{base.recommendations.length}</span>
-        </p>
-      </div>
-    </div>
-  );
-}
-
-function ValidationNote({ applied, lambda, beta }: { applied: boolean; lambda: Lambda; beta: Beta }) {
-  const pinned = lambda === PINNED.lambda && beta === PINNED.beta;
-  const point = applied ? m1Grid(Number(lambda), Number(beta)) : m1Grid(1, 0);
-  const baseGrid = m1Grid(1, 0);
-  return (
-    <Card className="flex flex-wrap items-center gap-3 py-4 text-sm">
-      {applied && pinned && <Badge tone="mint">Cấu hình đã chọn</Badge>}
-      {applied && !pinned && <Badge tone="lilac">Điểm khác trong lưới</Badge>}
-      {!applied && <Badge>Như PureSVD</Badge>}
-      <span className="text-muted">Validation, toàn bộ người dùng:</span>
-      <Chip label="NDCG@10" value={num(point.ndcg, 4)} change={signedPct(baseGrid.ndcg, point.ndcg)} />
-      <Chip label="ARP" value={num(point.arp, 1)} change={signedPct(baseGrid.arp, point.arp)} />
-    </Card>
-  );
-}
-
-function Chip({ label, value, change }: { label: string; value: string; change: string }) {
-  return (
-    <span className="rounded-lg bg-white/5 px-2.5 py-1">
-      <span className="text-muted">{label} </span>
-      <span className="font-mono">{value}</span>
-      <span className="ml-1.5 font-mono text-muted">({change})</span>
-    </span>
-  );
-}
-
-function Comparison({
-  base,
-  m1,
-  applied,
-  hits,
-}: {
-  base: RecommendResponse;
-  m1: RecommendResponse;
-  applied: boolean;
-  hits?: Set<string>;
-}) {
-  const baseRank = new Map(base.recommendations.map((r) => [r.item_id, r.rank]));
-  const m1Rank = new Map(m1.recommendations.map((r) => [r.item_id, r.rank]));
-  const dropped = base.recommendations.filter((r) => !m1Rank.has(r.item_id));
-  const max = Math.max(...[...base.recommendations, ...m1.recommendations].map((r) => r.listeners));
-  const n = base.recommendations.length;
-  return (
-    <>
-      <Card className="relative space-y-4 overflow-hidden">
-        <Sweep trigger={m1.recommendations.map((r) => r.item_id).join(",")} />
-        <Legend showHits={hits !== undefined} />
-        <div className="overflow-x-auto">
-          <div className="grid min-w-[640px] grid-cols-[1fr_80px_1fr] gap-x-3">
-            <h3 className="mb-2 font-semibold text-ice">PureSVD</h3>
-            <span />
-            <h3 className="mb-2 font-semibold text-mint">{applied ? "M1" : "M1 tắt"}</h3>
-            <Column items={base.recommendations} max={max} hits={hits} />
-            <Connectors base={base.recommendations} m1Rank={m1Rank} n={n} />
-            <Column items={m1.recommendations} max={max} baseRank={baseRank} hits={hits} />
-          </div>
-        </div>
-        {dropped.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4 text-sm">
-            <span className="text-muted">Rời khỏi top {n} khi bật M1:</span>
-            {dropped.map((r) => (
-              <span key={r.item_id} className="rounded-full bg-blush-soft px-2.5 py-0.5 text-blush">
-                {r.name} · {int(r.listeners)} người nghe
-              </span>
-            ))}
-          </div>
+        ) : (
+          <p className="text-base text-muted">{targets ? "Không có nghệ sĩ hợp lệ trong tập test." : "Chưa có dữ liệu đối chiếu."}</p>
         )}
       </Card>
     </>
   );
 }
 
-function Legend({ showHits }: { showHits: boolean }) {
-  return (
-    <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted">
-      <span className="flex items-center gap-2">
-        <span className="h-0.5 w-6 rounded bg-mint" /> lên hạng
-      </span>
-      <span className="flex items-center gap-2">
-        <span className="h-0.5 w-6 rounded bg-blush" /> xuống hạng
-      </span>
-      <span className="flex items-center gap-2">
-        <span className="w-6 border-t-2 border-dashed border-blush" /> rời khỏi danh sách
-      </span>
-      <span className="flex items-center gap-2">
-        <Badge tone="mint">mới</Badge> M1 đưa vào
-      </span>
-      {showHits && (
-        <span className="flex items-center gap-2">
-          <Badge tone="mint">✓ test</Badge> có trong tập test (gợi ý đúng)
-        </span>
-      )}
-      <span>Thanh ngang: số người nghe trên train (càng dài càng phổ biến)</span>
-    </div>
-  );
-}
-
-function Column({
-  items,
-  max,
-  baseRank,
-  hits,
-}: {
-  items: Recommendation[];
-  max: number;
-  baseRank?: Map<string, number>;
-  hits?: Set<string>;
-}) {
-  return (
-    <ol className="relative" style={{ height: items.length * ROW }}>
-      <AnimatePresence initial={false}>
-        {items.map((item) => {
-          const before = baseRank?.get(item.item_id);
-          const delta = baseRank ? (before === undefined ? null : before - item.rank) : undefined;
-          return (
-            <motion.li
-              key={item.item_id}
-              initial={{ opacity: 0, x: 16 }}
-              animate={{ opacity: 1, x: 0, top: (item.rank - 1) * ROW }}
-              exit={{ opacity: 0, x: 16 }}
-              transition={{ type: "spring", stiffness: 260, damping: 28 }}
-              className={`absolute inset-x-0 flex items-center gap-2.5 rounded-xl pr-2 ${hits?.has(item.item_id) ? "bg-mint-soft ring-1 ring-mint/60" : ""}`}
-              style={{ height: ROW }}
-            >
-              <span className="w-5 text-right font-mono text-sm tabular-nums text-muted">
-                {item.rank}
-              </span>
-              <ArtistAvatar name={item.name} src={item.picture_url} size={32} />
-              <div className="min-w-0 flex-1 space-y-1.5">
-                <div className="flex items-center gap-2">
-                  <span className="truncate font-medium">{item.name}</span>
-                  {delta !== undefined && <Delta delta={delta} />}
-                  {hits?.has(item.item_id) && <Badge tone="mint">✓ test</Badge>}
-                </div>
-                <div className="flex items-center gap-2">
-                  <ListenerBar share={listenerShare(item.listeners, max)} />
-                  <span className="w-12 shrink-0 text-right font-mono text-sm tabular-nums text-muted">
-                    {int(item.listeners)}
-                  </span>
-                </div>
-              </div>
-            </motion.li>
-          );
-        })}
-      </AnimatePresence>
-    </ol>
-  );
-}
-
-function Delta({ delta }: { delta: number | null }) {
-  if (delta === null) return <Badge tone="mint">mới</Badge>;
-  if (delta === 0) return null;
-  return delta > 0 ? (
-    <span className="shrink-0 rounded-full bg-mint-soft px-2 font-mono text-sm text-mint">▲ {delta}</span>
-  ) : (
-    <span className="shrink-0 rounded-full bg-blush-soft px-2 font-mono text-sm text-blush">
-      ▼ {-delta}
-    </span>
-  );
-}
-
-/** Lines from each PureSVD rank to the same artist's M1 rank; dashed if it left the list. */
-function Connectors({
-  base,
-  m1Rank,
-  n,
-}: {
-  base: Recommendation[];
-  m1Rank: Map<string, number>;
-  n: number;
-}) {
-  const height = n * ROW;
-  const y = (rank: number) => (rank - 0.5) * ROW;
-  return (
-    <svg width="80" height={height} viewBox={`0 0 80 ${height}`} aria-hidden>
-      {base.map((item) => {
-        const to = m1Rank.get(item.item_id);
-        const from = y(item.rank);
-        const end = to === undefined ? height - 4 : y(to);
-        const color =
-          to === undefined || to > item.rank
-            ? "#f472b6"
-            : to < item.rank
-              ? "#4ade80"
-              : "rgba(255,255,255,0.22)";
-        return (
-          <path
-            key={item.item_id}
-            d={`M0 ${from} C40 ${from}, 40 ${end}, ${to === undefined ? 60 : 80} ${end}`}
-            fill="none"
-            stroke={color}
-            strokeWidth={2}
-            strokeLinecap="round"
-            strokeDasharray={to === undefined ? "4 4" : undefined}
-          />
-        );
-      })}
-    </svg>
-  );
-}
-
-function AlsList({
-  data,
-  userId,
-  hits,
-}: {
-  data: RecommendResponse;
+function ComparisonSummary({ userId, base, m1, targets, applied }: {
   userId: string;
-  hits?: Set<string>;
+  base: RecommendResponse;
+  m1: RecommendResponse;
+  targets?: Set<string>;
+  applied: boolean;
 }) {
-  const paged = usePaged(data.recommendations, 5, `${userId}:${data.recommendations.length}`);
+  const baseMean = base.mean_listeners;
+  const m1Mean = m1.mean_listeners;
   return (
-    <Card glow="ice" className="relative overflow-hidden">
-      <Sweep trigger={data.recommendations.map((r) => r.item_id).join(",")} />
-      <h2 className="font-semibold">Implicit ALS</h2>
-      <p className="mb-4 text-sm text-muted">
-        Thực nghiệm mở rộng, NDCG@10 test cao nhất (
-        <span className="font-mono">{num(warm("implicit_als").ndcg, 4)}</span>). Không có M1 vì M1
-        đặt trên PureSVD.
-      </p>
-      <RecommendationList
-        items={paged.visible}
-        maxListeners={Math.max(...data.recommendations.map((r) => r.listeners))}
-        highlight={hits && ((item) => (hits.has(item.item_id) ? "✓ test" : null))}
-      />
-      <Pager label="Trang gợi ý ALS" {...paged} />
-    </Card>
+    <aside className="xl:col-start-2 xl:row-start-1">
+      <Card className="space-y-3 border-ice/30">
+        <div>
+          <h2 className="font-semibold">Hồ sơ {userId}</h2>
+          <p className="mt-1 text-base text-muted">Số người nghe trung bình của nghệ sĩ được gợi ý</p>
+        </div>
+        {baseMean !== null && m1Mean !== null && (
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+            <p className="text-3xl font-bold tracking-tight tabular-nums">
+              <span className="text-ice">{num(baseMean, 1)}</span> <span className="text-muted">→</span> <span className="text-mint">{num(m1Mean, 1)}</span>
+            </p>
+            {baseMean > 0 && <Badge tone={m1Mean < baseMean ? "mint" : "neutral"}>{signedPct(baseMean, m1Mean)}</Badge>}
+          </div>
+        )}
+        {targets && (
+          <div className="space-y-1 border-t border-border pt-3 text-base">
+            <p className="text-muted">Gợi ý khớp tập test</p>
+            {targets.size > 0 ? (
+              <>
+                <p className="flex flex-wrap justify-between gap-x-2"><span>PureSVD</span><strong>{hitCount(base.recommendations, targets)}/{base.recommendations.length}</strong></p>
+                <p className="flex flex-wrap justify-between gap-x-2"><span>{applied ? "PureSVD + M1" : "M1 tắt"}</span><strong>{hitCount(m1.recommendations, targets)}/{m1.recommendations.length}</strong></p>
+              </>
+            ) : <p className="text-muted">Hồ sơ này không có nghệ sĩ hợp lệ trong tập test.</p>}
+          </div>
+        )}
+        <Link href="/ket-qua#m1" className="inline-block text-base font-semibold text-lilac hover:underline">
+          Xem kết quả M1 trên toàn tập test <span aria-hidden>→</span>
+        </Link>
+      </Card>
+    </aside>
+  );
+}
+
+function ValidationNote({ point }: { point: { lambda: number; beta: number } }) {
+  const result = m1Grid(point.lambda, point.beta);
+  const baseline = m1Grid(1, 0);
+  return (
+    <p className="text-sm text-muted">
+      <strong className="text-text">Toàn tập validation · Top 10</strong>
+      {" · "}NDCG@10 {num(result.ndcg, 4)} ({signedPct(baseline.ndcg, result.ndcg)})
+      {" · "}ARP {num(result.arp, 1)} ({signedPct(baseline.arp, result.arp)})
+    </p>
   );
 }

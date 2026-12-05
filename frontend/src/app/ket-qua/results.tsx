@@ -1,10 +1,11 @@
 "use client";
 
 import { motion } from "motion/react";
-import { useState } from "react";
+import Link from "next/link";
+import { useEffect, useState } from "react";
 import { Card } from "@/components/ui";
-import { MODEL_NAMES, num, pct } from "@/lib/format";
-import { results, type WarmRow } from "@/lib/results";
+import { int, MODEL_NAMES, num, pct, signedPct } from "@/lib/format";
+import { m2Row, results, warm, type WarmRow } from "@/lib/results";
 
 type Metric = "ndcg" | "precision" | "recall" | "catalog_coverage" | "arp" | "novelty" | "ild";
 const COLUMNS: { key: Metric; label: string; format: (v: number) => string; lower?: boolean }[] = [
@@ -61,6 +62,29 @@ function paretoFront(data: WarmRow[]): Set<string> {
 
 export function Results() {
   const [focus, setFocus] = useState<string>("m1");
+  const [pop, setPop] = useState<{ model: string; top: number; left: number } | null>(null);
+  useEffect(() => {
+    if (!pop) return;
+    const close = () => setPop(null);
+    window.addEventListener("scroll", close, { passive: true });
+    return () => window.removeEventListener("scroll", close);
+  }, [pop]);
+
+  function openPopover(model: string, row: HTMLElement) {
+    setFocus(model);
+    const rect = row.getBoundingClientRect();
+    const width = Math.min(POP_W, window.innerWidth - 32);
+    const below = rect.bottom + 8 + POP_H < window.innerHeight;
+    setPop({
+      model,
+      top: below
+        ? rect.bottom + 8
+        : rect.top - POP_H - 8 >= 8
+          ? rect.top - POP_H - 8
+          : Math.max(8, window.innerHeight - POP_H - 8),
+      left: Math.max(16, Math.min(rect.left + 220, window.innerWidth - width - 16)),
+    });
+  }
   const front = paretoFront(rows);
   const best = Object.fromEntries(
     COLUMNS.map((c) => {
@@ -72,40 +96,31 @@ export function Results() {
     COLUMNS.map((c) => [c.key, Math.max(...rows.map((r) => r[c.key]))]),
   ) as Record<Metric, number>;
   const m2 = results.m2_test_k10.filter((r) => r.n > 0);
+  const base = warm("pure_svd");
+  const reranked = warm("m1");
+  const coldM2 = m2Row(3, "m2");
+  const coldPopularity = m2Row(3, "popularity");
   return (
-    <div className="space-y-8">
-      <header className="rise space-y-2">
-        <p className="font-mono text-xs tracking-widest text-ice">BENCHMARK · TEST · K = 10</p>
-        <h1 className="text-3xl font-bold tracking-tight">Kết quả thực nghiệm</h1>
+    <div className="space-y-7">
+      <header className="space-y-2">
+        <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Kết quả thực nghiệm</h1>
         <p className="max-w-3xl text-muted">
-          Tập test, seed 42, {num(results.dataset.test_users_with_targets)} người dùng có đích trong
-          danh mục; danh sách che cả train và validation. NDCG cao hơn là chính xác hơn; ARP thấp hơn
-          là ít thiên về nghệ sĩ nổi tiếng hơn.
+          Kết quả tổng hợp trên tập test với Top 10 gợi ý. M1 và M2 được đánh giá trên hai nhóm người dùng riêng.
         </p>
       </header>
 
-      <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
-        <Card glow="ice">
-          <h2 className="font-semibold">Đánh đổi độ chính xác và thiên lệch phổ biến</h2>
-          <p className="mb-2 text-xs text-muted">
-            Đường nét đứt nối các mô hình trên biên Pareto (không mô hình nào vừa có NDCG cao hơn vừa
-            có ARP thấp hơn), tính từ chính bảng dưới.
+      <section className="space-y-3">
+        <div>
+          <h2 className="text-xl font-semibold">So sánh với các mô hình cơ sở</h2>
+          <p className="mt-1 max-w-4xl text-muted">
+            Tập test, Top 10, {int(results.dataset.test_users_with_targets)} người dùng. ↑ càng cao càng tốt, ↓ càng thấp
+            càng tốt; ARP là số người nghe trung bình của nghệ sĩ được gợi ý (thấp là ít thiên về nghệ sĩ nổi tiếng). Rê
+            chuột vào một dòng để xem nhanh mô hình đó trên biểu đồ đánh đổi và biểu đồ đa chỉ số.
           </p>
-          <Scatter front={front} focus={focus} setFocus={setFocus} />
-        </Card>
-        <Card>
-          <h2 className="font-semibold">Hồ sơ đa chỉ số: {MODEL_NAMES[focus]}</h2>
-          <p className="mb-2 text-xs text-muted">
-            Chuẩn hóa min–max giữa 8 mô hình trên từng trục. Rê chuột vào điểm hoặc dòng để đổi mô
-            hình; đường mờ là PureSVD để so sánh.
-          </p>
-          <Radar focus={focus} />
-        </Card>
-      </div>
-
-      <Card className="overflow-x-auto p-0">
-        <table className="w-full min-w-[820px] text-sm">
-          <thead className="text-left text-xs text-muted">
+        </div>
+      <Card className="min-w-0 overflow-x-auto p-0">
+        <table className="w-full min-w-[820px] text-base">
+          <thead className="text-left text-sm text-muted">
             <tr className="border-b border-border">
               <th className="px-4 py-3 font-medium">Mô hình</th>
               {COLUMNS.map((c) => (
@@ -116,12 +131,13 @@ export function Results() {
               ))}
             </tr>
           </thead>
-          <tbody>
+          <tbody onMouseLeave={() => setPop(null)}>
             {rows.map((row) => (
               <tr
                 key={row.model}
-                onMouseEnter={() => setFocus(row.model)}
-                onFocus={() => setFocus(row.model)}
+                onMouseEnter={(event) => openPopover(row.model, event.currentTarget)}
+                onFocus={(event) => openPopover(row.model, event.currentTarget)}
+                onBlur={() => setPop(null)}
                 tabIndex={0}
                 className={`border-b border-border transition-colors last:border-0 hover:bg-white/5 ${
                   focus === row.model ? "bg-lilac-soft" : ""
@@ -158,14 +174,74 @@ export function Results() {
           </tbody>
         </table>
       </Card>
+        <p className="text-sm text-muted">
+          Implicit ALS là thực nghiệm mở rộng, không thuộc nhóm cấu hình khóa trước khi mở tập test. Trong các mô hình đã
+          khóa, PureSVD có NDCG@10 cao nhất; M1 giữ NDCG gần như PureSVD nhưng ARP thấp hơn.
+        </p>
+        {pop && <ModelPopover model={pop.model} top={pop.top} left={pop.left} front={front} />}
+      </section>
+
+      <div className="grid gap-4 md:grid-cols-2">
+        <section id="m1" className="glass scroll-mt-32 space-y-4 rounded-2xl p-5">
+          <div>
+            <h2 className="text-xl font-semibold">M1 gợi ý nghệ sĩ ít phổ biến hơn</h2>
+            <p className="mt-1 text-sm text-muted">So với PureSVD trên {int(results.dataset.test_users_with_targets)} hồ sơ test · seed 42.</p>
+          </div>
+          <dl className="grid gap-3 sm:grid-cols-2">
+            <div className="rounded-xl bg-bg/60 p-3">
+              <dt className="text-sm text-muted">Độ phổ biến trung bình</dt>
+              <dd className="mt-1 text-2xl font-bold text-mint">{signedPct(base.arp, reranked.arp)}</dd>
+              <dd className="mt-1 text-sm text-muted">{num(base.arp, 1)} → {num(reranked.arp, 1)} người nghe</dd>
+            </div>
+            <div className="rounded-xl bg-bg/60 p-3">
+              <dt className="text-sm text-muted">NDCG@10</dt>
+              <dd className="mt-1 text-2xl font-bold">{signedPct(base.ndcg, reranked.ndcg)}</dd>
+              <dd className="mt-1 text-sm text-muted">{num(base.ndcg, 4)} → {num(reranked.ndcg, 4)}</dd>
+            </div>
+          </dl>
+        </section>
+        <section id="m2" className="glass scroll-mt-32 space-y-4 rounded-2xl p-5">
+          <div>
+            <h2 className="text-xl font-semibold">M2 cho danh sách đa dạng hơn</h2>
+            <p className="mt-1 text-sm text-muted">So với Popularity trên {int(coldM2.users)} hồ sơ test, mỗi hồ sơ có 3 nghệ sĩ.</p>
+          </div>
+          <dl className="grid gap-3 sm:grid-cols-2">
+            <div className="rounded-xl bg-bg/60 p-3">
+              <dt className="text-sm text-muted">Độ đa dạng trong danh sách (ILD)</dt>
+              <dd className="mt-1 text-xl font-bold text-mint">{num(coldPopularity.ild, 3)} → {num(coldM2.ild, 3)}</dd>
+            </div>
+            <div className="rounded-xl bg-bg/60 p-3">
+              <dt className="text-sm text-muted">NDCG@10</dt>
+              <dd className="mt-1 text-xl font-bold">{num(coldPopularity.ndcg, 4)} → {num(coldM2.ndcg, 4)}</dd>
+              <dd className="mt-1 text-sm text-muted">Khác biệt chưa có ý nghĩa thống kê.</dd>
+            </div>
+          </dl>
+        </section>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
+        <Card className="min-w-0" glow="ice">
+          <h2 className="font-semibold">Đánh đổi độ chính xác và thiên lệch phổ biến</h2>
+          <p className="mb-2 text-xs text-muted">
+            Đường nét đứt nối các mô hình trên biên Pareto (không mô hình nào vừa có NDCG cao hơn vừa
+            có ARP thấp hơn), tính từ chính bảng dưới.
+          </p>
+          <Scatter front={front} focus={focus} setFocus={setFocus} />
+        </Card>
+        <Card className="min-w-0">
+          <h2 className="font-semibold">Hồ sơ đa chỉ số: {MODEL_NAMES[focus]}</h2>
+          <p className="mb-2 text-xs text-muted">
+            Chuẩn hóa min–max giữa 8 mô hình trên từng trục. Rê chuột vào điểm hoặc dòng để đổi mô
+            hình; đường mờ là PureSVD để so sánh.
+          </p>
+          <Radar focus={focus} />
+        </Card>
+      </div>
+
 
       <section className="space-y-3">
         <h2 className="text-xl font-semibold">Người dùng mới: M2 và Popularity</h2>
-        <p className="max-w-3xl text-sm text-muted">
-          {m2[0].users} người dùng để dành, hồ sơ gồm N nghệ sĩ đầu tiên của họ. Trên test, M2 không
-          hơn Popularity về NDCG@10 nhưng đa dạng hơn (ILD cao hơn) và ít thiên về nghệ sĩ nổi tiếng
-          hơn (ARP thấp hơn).
-        </p>
+        <p className="max-w-3xl text-sm text-muted">Độ dài hồ sơ N là số nghệ sĩ đầu tiên dùng làm đầu vào cho từng người dùng.</p>
         <Card className="overflow-x-auto p-0">
           <table className="w-full min-w-[560px] text-sm">
             <thead className="text-left text-xs text-muted">
@@ -200,8 +276,63 @@ export function Results() {
         </Card>
       </section>
 
-      <p className="text-xs text-muted">Nguồn: {results.sources.slice(1, 3).join(", ")}.</p>
+      <div className="space-y-3 border-t border-border pt-5">
+        <Link href="/luong" className="text-sm font-semibold text-lilac hover:underline">Phụ lục · Luồng hoạt động <span aria-hidden>→</span></Link>
+        <p className="text-xs text-muted wrap-anywhere">Nguồn số liệu gồm {results.sources.slice(1, 3).join(" và ")}.</p>
+      </div>
     </div>
+  );
+}
+
+const POP_W = 820;
+const POP_H = 460;
+
+/** Floating view of one model next to the hovered table row: trade-off position and radar. */
+function ModelPopover({
+  model,
+  top,
+  left,
+  front,
+}: {
+  model: string;
+  top: number;
+  left: number;
+  front: Set<string>;
+}) {
+  const row = rows.find((r) => r.model === model);
+  if (!row) return null;
+  return (
+    <motion.div
+      key={model}
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.15 }}
+      role="tooltip"
+      className="pointer-events-none fixed z-50 rounded-2xl border border-border bg-surface p-4 shadow-[0_16px_48px_rgba(0,0,0,0.55)]"
+      style={{ top, left, width: `min(${POP_W}px, calc(100vw - 32px))` }}
+    >
+      <div className="mb-2 flex flex-wrap items-baseline gap-x-4 gap-y-1">
+        <span className="text-lg font-semibold">
+          <span className="mr-2 inline-block size-2.5 rounded-full" style={{ background: COLORS[model] ?? MUTED }} />
+          {MODEL_NAMES[model]}
+        </span>
+        <span className="text-sm text-muted">
+          NDCG@10 <strong className="font-mono text-text">{num(row.ndcg, 4)}</strong> · ARP{" "}
+          <strong className="font-mono text-text">{num(row.arp, 1)}</strong>
+          {front.has(model) ? " · nằm trên biên Pareto" : ""}
+        </span>
+      </div>
+      <div className="grid grid-cols-[1.6fr_1fr] items-center gap-4">
+        <div>
+          <p className="mb-1 text-xs text-muted">Vị trí trên biểu đồ đánh đổi (NDCG cao, ARP thấp là tốt)</p>
+          <Scatter front={front} focus={model} setFocus={() => {}} />
+        </div>
+        <div>
+          <p className="mb-1 text-xs text-muted">Đa chỉ số, đường mờ là PureSVD</p>
+          <Radar focus={model} />
+        </div>
+      </div>
+    </motion.div>
   );
 }
 

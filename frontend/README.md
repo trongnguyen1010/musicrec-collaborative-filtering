@@ -6,11 +6,11 @@ Giao diện demo chính của khóa luận. Chỉ gọi REST API của backend F
 
 | Đường dẫn | Nội dung |
 | --- | --- |
-| `/` | Giới thiệu, ba số liệu chính |
-| `/nguoi-dung` | Người dùng có sẵn: lịch sử nghe, so sánh PureSVD và M1 cạnh nhau (số người nghe từng nghệ sĩ, trung bình, nghệ sĩ M1 thêm/bỏ), Implicit ALS |
-| `/nguoi-moi` | Người dùng mới: tìm và chọn 1–5 nghệ sĩ, gợi ý bằng M2; hồ sơ rỗng dùng Popularity và báo fallback |
-| `/luong` | Luồng hoạt động có hoạt ảnh, theo ba nhánh định tuyến |
-| `/ket-qua` | Bảng kết quả test chính thức |
+| `/` | Đối chiếu Top gợi ý của một hồ sơ Last.fm với nghệ sĩ trong tập test |
+| `/nguoi-dung` | So sánh PureSVD và M1 trên cùng hồ sơ, kèm đường đổi hạng và số gợi ý khớp |
+| `/nguoi-moi` | Chọn 1–5 nghệ sĩ để thử M2, mở mục Popularity khi hồ sơ trống |
+| `/ket-qua` | Kết luận M1 và M2, biểu đồ và bảng kết quả test chính thức |
+| `/luong` | Phụ lục về luồng hoạt động theo ba nhánh định tuyến |
 
 Số liệu tĩnh trong `src/data/results.json` do `python scripts/export_frontend_data.py` (ở thư mục gốc) sinh ra từ các tệp kết quả đã lưu. Không sửa tay tệp này.
 

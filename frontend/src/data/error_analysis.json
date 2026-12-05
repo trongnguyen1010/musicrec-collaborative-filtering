@@ -1,0 +1,88 @@
+{
+  "source": "outputs/demo/truong_hop_sai_20261205/theo_nguoi_dung.csv",
+  "release": "demo-chinh-thuc-20261026",
+  "definition": "mean train listeners of the artists in the user's train+validation history",
+  "k": 10,
+  "groups": [
+    {
+      "group": "Q1 · ngách nhất",
+      "users": 464,
+      "mainstream_min": 1.0,
+      "mainstream_max": 36.355555555555554,
+      "models": {
+        "pure_svd": {
+          "ndcg10": 0.05945597309969451,
+          "share_zero_hits": 0.7521551724137931
+        },
+        "m1": {
+          "ndcg10": 0.06799980138433889,
+          "share_zero_hits": 0.7176724137931034
+        },
+        "implicit_als": {
+          "ndcg10": 0.11964417949854622,
+          "share_zero_hits": 0.5711206896551724
+        }
+      }
+    },
+    {
+      "group": "Q2",
+      "users": 464,
+      "mainstream_min": 36.37777777777778,
+      "mainstream_max": 62.24444444444445,
+      "models": {
+        "pure_svd": {
+          "ndcg10": 0.1400009909262799,
+          "share_zero_hits": 0.4892241379310345
+        },
+        "m1": {
+          "ndcg10": 0.14432190113759616,
+          "share_zero_hits": 0.47844827586206895
+        },
+        "implicit_als": {
+          "ndcg10": 0.17282953278848484,
+          "share_zero_hits": 0.40086206896551724
+        }
+      }
+    },
+    {
+      "group": "Q3",
+      "users": 463,
+      "mainstream_min": 62.266666666666666,
+      "mainstream_max": 98.97777777777777,
+      "models": {
+        "pure_svd": {
+          "ndcg10": 0.18809820540509428,
+          "share_zero_hits": 0.3779697624190065
+        },
+        "m1": {
+          "ndcg10": 0.18467131902735665,
+          "share_zero_hits": 0.4060475161987041
+        },
+        "implicit_als": {
+          "ndcg10": 0.21589923813412723,
+          "share_zero_hits": 0.31101511879049676
+        }
+      }
+    },
+    {
+      "group": "Q4 · phổ biến nhất",
+      "users": 464,
+      "mainstream_min": 99.04444444444445,
+      "mainstream_max": 276.1,
+      "models": {
+        "pure_svd": {
+          "ndcg10": 0.3435764821160229,
+          "share_zero_hits": 0.15732758620689655
+        },
+        "m1": {
+          "ndcg10": 0.32867888585201815,
+          "share_zero_hits": 0.16379310344827586
+        },
+        "implicit_als": {
+          "ndcg10": 0.3614376263273506,
+          "share_zero_hits": 0.12931034482758622
+        }
+      }
+    }
+  ]
+}

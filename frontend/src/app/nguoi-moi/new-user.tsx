@@ -1,270 +1,192 @@
 "use client";
 
-import { AnimatePresence, motion } from "motion/react";
+import Link from "next/link";
 import { useDeferredValue, useState } from "react";
 import { RecommendationList } from "@/components/recommendation-list";
-import {
-  ArtistAvatar,
-  Card,
-  Notice,
-  Pager,
-  Segmented,
-  Spinner,
-  Sweep,
-  usePaged,
-} from "@/components/ui";
+import { ArtistAvatar, Badge, Card, Notice, Pager, Spinner, usePaged } from "@/components/ui";
 import { api, type Artist, type RecommendResponse } from "@/lib/api";
-import { int, num } from "@/lib/format";
-import { m2Row } from "@/lib/results";
 import { useApi } from "@/lib/use-api";
+import { K_OPTIONS } from "../nguoi-dung/profile-selection";
 
 const MAX_ARTISTS = 5;
-const K_OPTIONS = ["5", "10", "20"] as const;
-const FALLBACK_TEXT: Record<string, string> = {
-  empty_profile: "Chưa chọn nghệ sĩ nào: hệ thống dùng Popularity (nghệ sĩ phổ biến nhất).",
-  no_profile_artist_in_m2_catalog:
-    "Không nghệ sĩ nào bạn chọn nằm trong danh mục M2, nên M2 chỉ còn thành phần phổ biến.",
-};
 
 export function NewUser() {
   const [query, setQuery] = useState("");
   const deferred = useDeferredValue(query.trim());
   const [chosen, setChosen] = useState<Artist[]>([]);
-  const [k, setK] = useState<(typeof K_OPTIONS)[number]>("10");
-  const search = useApi(`artists:${deferred}`, () => api.artists(deferred, 18));
-  const ids = chosen.map((a) => a.item_id);
-  const result = useApi(`new:${ids.join(",")}:${k}`, () =>
-    api.recommend({ history: ids.map((item_id) => ({ item_id })), k: Number(k) }),
+  const [k, setK] = useState(10);
+  const ids = chosen.map((artist) => artist.item_id);
+  const profileKey = ids.join(",");
+  const full = chosen.length === MAX_ARTISTS;
+  const search = useApi(`artists:${deferred}`, () => api.artists(deferred, deferred ? 18 : 6));
+  const result = useApi(profileKey && `new:${profileKey}:${k}`, () =>
+    api.recommend({ history: ids.map((item_id) => ({ item_id })), k }),
   );
-  const full = chosen.length >= MAX_ARTISTS;
-  const n3 = { m2: m2Row(3, "m2"), popularity: m2Row(3, "popularity") };
+  const data = result.data;
+  const personalized = data?.model === "m2" && !data.fallback_used;
+  const names = new Intl.ListFormat("vi", { type: "conjunction" }).format(chosen.map((artist) => artist.name));
+  const resultHeading = data?.fallback_used
+    ? "Gợi ý theo độ phổ biến"
+    : `Gợi ý dựa trên ${names}`;
 
   function toggle(artist: Artist) {
-    setChosen((current) =>
-      current.some((a) => a.item_id === artist.item_id)
-        ? current.filter((a) => a.item_id !== artist.item_id)
-        : current.length < MAX_ARTISTS
-          ? [...current, artist]
-          : current,
-    );
+    setChosen((current) => {
+      if (current.some((item) => item.item_id === artist.item_id)) {
+        return current.filter((item) => item.item_id !== artist.item_id);
+      }
+      return current.length < MAX_ARTISTS ? [...current, artist] : current;
+    });
   }
 
-  const data = result.latest;
-  const hybrid = data?.model === "m2" && !data.fallback_used;
   return (
-    <div className="space-y-6">
-      <header className="rise space-y-2">
-        <p className="font-mono text-xs tracking-widest text-mint">COLD START · M2 HYBRID</p>
-        <h1 className="text-3xl font-bold tracking-tight">Người dùng mới</h1>
-        <p className="max-w-3xl text-muted">
-          Chọn từ 1 đến {MAX_ARTISTS} nghệ sĩ bạn thích. M2 trộn người nghe tương tự (ItemCF), thẻ
-          nội dung và độ phổ biến, không cần học lại mô hình.
-        </p>
+    <div className="space-y-5 lg:space-y-6">
+      <header className="space-y-2">
+        <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Thử với nghệ sĩ bạn thích</h1>
+        <p className="text-muted">Chọn 1 đến {MAX_ARTISTS} nghệ sĩ. Danh sách gợi ý cập nhật ngay theo lựa chọn của bạn.</p>
       </header>
 
-      <Slots chosen={chosen} onRemove={toggle} onClear={() => setChosen([])} />
-
-      <div className="grid gap-6 lg:grid-cols-[24rem_1fr]">
-        <Card className="h-fit space-y-4">
+      <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(17rem,1fr)_minmax(0,1.7fr)]">
+        <Card className="min-w-0 space-y-4">
           <div>
-            <label htmlFor="artist-search" className="text-sm font-medium">
-              Tìm nghệ sĩ
-            </label>
+            <label htmlFor="artist-search" className="font-semibold">Tìm và chọn nghệ sĩ</label>
             <input
               id="artist-search"
+              type="search"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(event) => setQuery(event.target.value)}
               placeholder="Ví dụ: Coldplay, Lady Gaga, Muse"
-              className="mt-1 w-full rounded-xl border border-border bg-bg/60 px-3 py-2"
+              className="mt-2 min-h-11 w-full rounded-xl border border-border bg-bg px-3 py-2 text-sm focus-visible:outline-ice"
               autoComplete="off"
             />
           </div>
-          <p className="text-sm text-muted">
-            {deferred ? "Kết quả tìm kiếm" : "Nghe nhiều nhất trong danh mục"}
-          </p>
-          {search.loading && !search.latest && <Spinner />}
-          {search.error && <Notice tone="danger">{search.error}</Notice>}
-          {search.data?.length === 0 && <p className="text-sm text-muted">Không tìm thấy.</p>}
-          <motion.div layout className="flex flex-wrap gap-2">
-            <AnimatePresence initial={false} mode="popLayout">
-              {(search.data ?? search.latest ?? []).map((artist) => {
+          <div className="space-y-2 border-b border-border pb-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+              <p className="text-muted">Đã chọn <strong className="text-text">{chosen.length}/{MAX_ARTISTS}</strong></p>
+              {chosen.length > 0 && (
+                <button onClick={() => setChosen([])} className="font-medium text-lilac hover:underline">Bỏ chọn hết</button>
+              )}
+            </div>
+            {chosen.length > 0 && (
+              <ul className="flex flex-wrap gap-2">
+                {chosen.map((artist) => (
+                  <li key={artist.item_id} className="min-w-0">
+                    <button
+                      onClick={() => toggle(artist)}
+                      aria-label={`Bỏ ${artist.name}`}
+                      className="flex max-w-full items-center gap-2 rounded-lg border border-ice/40 bg-ice-soft px-2.5 py-2 text-sm hover:border-ice"
+                    >
+                      <span className="wrap-anywhere">{artist.name}</span>
+                      <span aria-hidden className="shrink-0 text-lilac">×</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <div className="space-y-2">
+            <p className="text-sm text-muted">{deferred ? "Kết quả tìm kiếm" : "Nghệ sĩ phổ biến"}</p>
+            {search.loading && <Spinner label="Đang tìm nghệ sĩ" />}
+            {search.error && <Notice tone="danger">{search.error}</Notice>}
+            {search.data?.length === 0 && <p className="text-sm text-muted">Không tìm thấy nghệ sĩ.</p>}
+            <div className="flex flex-wrap gap-2">
+              {search.data?.map((artist) => {
                 const selected = ids.includes(artist.item_id);
                 return (
-                  <motion.button
-                    layout
+                  <button
                     key={artist.item_id}
-                    initial={{ opacity: 0, scale: 0.8 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.8 }}
-                    whileHover={{ y: -2 }}
-                    whileTap={{ scale: 0.92 }}
-                    transition={{ type: "spring", stiffness: 500, damping: 26 }}
                     onClick={() => toggle(artist)}
                     disabled={!selected && full}
                     aria-pressed={selected}
-                    className={`flex items-center gap-1.5 rounded-full border py-1 pl-1 pr-3 text-sm disabled:opacity-35 ${
-                      selected
-                        ? "border-mint bg-mint-soft text-text shadow-[0_0_16px_rgba(74,222,128,0.35)]"
-                        : "border-border bg-white/5 hover:border-lilac"
-                    }`}
+                    className={`flex min-h-10 min-w-0 max-w-full items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left text-sm disabled:opacity-40 ${selected ? "border-ice/50 bg-ice-soft" : "border-border bg-bg hover:border-lilac"}`}
                   >
-                    <ArtistAvatar name={artist.name} src={artist.picture_url} size={24} />
-                    <span className="max-w-40 truncate">{artist.name}</span>
-                    <span className="font-mono text-[13px] text-muted">{int(artist.listeners)}</span>
-                  </motion.button>
+                    <ArtistAvatar name={artist.name} src={artist.picture_url} size={23} />
+                    <span className="min-w-0 wrap-anywhere">{artist.name}</span>
+                    <span aria-hidden className="shrink-0 text-lilac">{selected ? "✓" : "+"}</span>
+                  </button>
                 );
               })}
-            </AnimatePresence>
-          </motion.div>
+            </div>
+          </div>
         </Card>
 
         <div className="min-w-0 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <RegimeBanner hybrid={hybrid} count={chosen.length} ready={!!data} />
-            <Segmented
-              label="Số gợi ý K"
-              value={k}
-              onChange={setK}
-              options={K_OPTIONS.map((value) => ({ value, label: `K = ${value}` }))}
-            />
-          </div>
-          {data?.fallback_used && data.fallback_reason && (
-            <Notice>{FALLBACK_TEXT[data.fallback_reason] ?? data.fallback_reason}</Notice>
+          {chosen.length === 0 ? (
+            <Card className="space-y-4 border-dashed">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-xl font-semibold">Chưa chọn nghệ sĩ: danh sách phổ biến</h2>
+                  <Badge tone="blush">Popularity · dự phòng</Badge>
+                </div>
+                <p className="text-muted">
+                  Khi chưa biết sở thích, hệ thống gợi ý các nghệ sĩ nhiều người nghe nhất. Chọn một nghệ sĩ
+                  bên trái để M2 cá nhân hóa danh sách.
+                </p>
+              </div>
+              <PopularityPreview k={k} />
+            </Card>
+          ) : (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <h2 className="text-xl font-bold tracking-tight wrap-anywhere" aria-live="polite">{resultHeading}</h2>
+                  {personalized && <p className="mt-1 text-sm text-muted">Danh sách cá nhân hóa bởi M2</p>}
+                </div>
+                <label className="flex items-center gap-2 text-sm text-muted">
+                  Số gợi ý
+                  <select
+                    value={k}
+                    onChange={(event) => setK(Number(event.target.value))}
+                    className="min-h-10 rounded-lg border border-border bg-bg px-2 text-text"
+                  >
+                    {K_OPTIONS.map((value) => <option key={value}>{value}</option>)}
+                  </select>
+                </label>
+              </div>
+              {data?.fallback_used && (
+                <Notice>
+                  {data.fallback_reason === "no_profile_artist_in_m2_catalog"
+                    ? "Các nghệ sĩ đã chọn nằm ngoài danh mục M2. Danh sách hiện tại dựa trên độ phổ biến."
+                    : "Hệ thống đang dùng danh sách dự phòng theo độ phổ biến."}
+                </Notice>
+              )}
+              {data && data.ignored_item_ids.length > 0 && !data.fallback_used && (
+                <Badge tone="neutral">{data.ignored_item_ids.length} nghệ sĩ đã chọn nằm ngoài danh mục M2</Badge>
+              )}
+              {result.loading && <Spinner label="Đang gợi ý nghệ sĩ" />}
+              {result.error && <Notice tone="danger">{result.error}</Notice>}
+              {data && <Results data={data} profileKey={profileKey} />}
+            </div>
           )}
-          {result.error && <Notice tone="danger">{result.error}</Notice>}
-          {!data && result.loading && <Spinner label="Đang gợi ý" />}
-          {data && <Results data={data} sweepKey={ids.join(",")} hybrid={hybrid} />}
-          <details className="glass rounded-2xl px-5 py-4 text-sm text-muted">
-            <summary className="cursor-pointer font-medium text-text">M2 làm tốt đến đâu trên test?</summary>
-            <p className="mt-3">
-              Với {n3.m2.users} người dùng để dành và hồ sơ 3 nghệ sĩ, NDCG@10 của M2 là{" "}
-              <span className="font-mono text-text">{num(n3.m2.ndcg, 4)}</span>, của Popularity là{" "}
-              <span className="font-mono text-text">{num(n3.popularity.ndcg, 4)}</span>; khác biệt không
-              có ý nghĩa thống kê. M2 đa dạng hơn: ILD{" "}
-              <span className="font-mono text-text">{num(n3.m2.ild, 3)}</span> so với{" "}
-              <span className="font-mono text-text">{num(n3.popularity.ild, 3)}</span>.
-            </p>
-            <p className="mt-2">
-              Demo không hỏi số lượt nghe, nên mỗi nghệ sĩ bạn chọn được gán mức nghe trung bình.
-            </p>
-          </details>
+          <Link href="/ket-qua#m2" className="inline-block text-sm font-semibold text-lilac hover:underline">
+            Xem M2 trên tập test <span aria-hidden>→</span>
+          </Link>
         </div>
       </div>
     </div>
   );
 }
 
-function Slots({
-  chosen,
-  onRemove,
-  onClear,
-}: {
-  chosen: Artist[];
-  onRemove: (a: Artist) => void;
-  onClear: () => void;
-}) {
+function PopularityPreview({ k }: { k: number }) {
+  const result = useApi(`popularity:${k}`, () => api.recommend({ history: [], k }));
   return (
-    <Card className="flex flex-wrap items-center gap-6">
-      <div className="flex flex-wrap gap-4">
-        {Array.from({ length: MAX_ARTISTS }, (_, i) => {
-          const artist = chosen[i];
-          return (
-            <div key={i} className="flex w-20 flex-col items-center gap-2">
-              <div
-                className={`grid size-14 place-items-center rounded-full border-2 ${
-                  artist
-                    ? "border-mint shadow-[0_0_20px_rgba(74,222,128,0.45)]"
-                    : "border-dashed border-white/15"
-                }`}
-              >
-                <AnimatePresence mode="popLayout">
-                  {artist && (
-                    <motion.button
-                      key={artist.item_id}
-                      initial={{ scale: 0 }}
-                      animate={{ scale: 1 }}
-                      exit={{ scale: 0 }}
-                      transition={{ type: "spring", stiffness: 520, damping: 22 }}
-                      onClick={() => onRemove(artist)}
-                      aria-label={`Bỏ ${artist.name}`}
-                      title="Bấm để bỏ"
-                    >
-                      <ArtistAvatar name={artist.name} src={artist.picture_url} size={48} />
-                    </motion.button>
-                  )}
-                </AnimatePresence>
-              </div>
-              <span
-                className={`w-full truncate text-center text-sm ${artist ? "text-text" : "text-muted"}`}
-                title={artist?.name}
-              >
-                {artist ? artist.name : " "}
-              </span>
-            </div>
-          );
-        })}
-      </div>
-      <div className="ml-auto flex items-center gap-4">
-        <p className="font-mono text-lg">
-          {chosen.length}/{MAX_ARTISTS}
-        </p>
-        {chosen.length > 0 && (
-          <button onClick={onClear} className="rounded-lg px-3 py-1.5 text-sm text-ice hover:bg-ice-soft">
-            Bỏ chọn hết
-          </button>
-        )}
-      </div>
-    </Card>
+    <div>
+      {result.loading && <Spinner label="Đang tải nghệ sĩ phổ biến" />}
+      {result.error && <Notice tone="danger">{result.error}</Notice>}
+      {result.data && <Results data={result.data} profileKey="popularity" />}
+    </div>
   );
 }
 
-function Results({
-  data,
-  sweepKey,
-  hybrid,
-}: {
-  data: RecommendResponse;
-  sweepKey: string;
-  hybrid: boolean;
-}) {
-  const paged = usePaged(data.recommendations, 5, `${sweepKey}:${data.recommendations.length}`);
+function Results({ data, profileKey }: { data: RecommendResponse; profileKey: string }) {
+  const paged = usePaged(data.recommendations, 5, `${profileKey}:${data.recommendations.length}`);
+  if (!data.recommendations.length) return <Notice>Chưa có gợi ý cho lựa chọn này.</Notice>;
   return (
-    <Card glow={hybrid ? "mint" : "ice"} className="relative overflow-hidden">
-      <Sweep trigger={sweepKey} />
+    <Card className="min-w-0">
       <RecommendationList
         items={paged.visible}
-        maxListeners={Math.max(...data.recommendations.map((r) => r.listeners))}
+        maxListeners={Math.max(...data.recommendations.map((item) => item.listeners))}
       />
       <Pager label="Trang gợi ý" {...paged} />
     </Card>
-  );
-}
-
-function RegimeBanner({ hybrid, count, ready }: { hybrid: boolean; count: number; ready: boolean }) {
-  return (
-    <motion.div
-      layout
-      className={`flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium ${
-        hybrid
-          ? "bg-gradient-to-r from-lilac/30 to-mint/30 text-text shadow-[0_0_24px_rgba(140,200,255,0.35)]"
-          : "bg-blush-soft text-blush"
-      }`}
-    >
-      <span className={`size-2 rounded-full ${hybrid ? "animate-pulse bg-mint" : "bg-blush"}`} />
-      <AnimatePresence mode="wait" initial={false}>
-        <motion.span
-          key={String(hybrid)}
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -6 }}
-        >
-          {!ready
-            ? "Đang chờ API"
-            : hybrid
-              ? `M2 Hybrid · ${count} nghệ sĩ`
-              : "Popularity · dự phòng"}
-        </motion.span>
-      </AnimatePresence>
-    </motion.div>
   );
 }
