@@ -46,6 +46,11 @@ export interface UserHistory {
   items: HistoryItem[];
 }
 
+export interface TestTargets {
+  user_id: string;
+  items: Artist[];
+}
+
 export class ApiError extends Error {}
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
@@ -67,6 +72,8 @@ export const api = {
   users: () => call<UserSummary[]>("/users?limit=2000"),
   history: (userId: string, limit = 15) =>
     call<UserHistory>(`/users/${encodeURIComponent(userId)}/history?limit=${limit}`),
+  testTargets: (userId: string) =>
+    call<TestTargets>(`/users/${encodeURIComponent(userId)}/test-targets`),
   artists: (q: string, limit = 12) =>
     call<Artist[]>(`/artists?q=${encodeURIComponent(q)}&limit=${limit}`),
   recommend: (body: {

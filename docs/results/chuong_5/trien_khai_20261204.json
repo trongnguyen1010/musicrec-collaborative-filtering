@@ -1,0 +1,331 @@
+{
+  "checked_at_utc": "2026-12-04T15:38:54+00:00",
+  "remote": "https://musicrec-collaborative-filtering.onrender.com",
+  "remote_health": {
+    "status": "ok",
+    "model_version": "demo-chinh-thuc-20261026",
+    "models": {
+      "pure_svd": {
+        "source": "outputs/chinh_thuc_cloud_20261026/chuong_4/tuning/pure_svd/pure_svd_lat16/model",
+        "seed": 42,
+        "latent_factors": 16
+      },
+      "m1": {
+        "source": "outputs/chinh_thuc_cloud_20261026/chuong_4/m1_pure_svd/seed_42/selected_model",
+        "base": "pure_svd",
+        "lambda": 0.75,
+        "beta": 0.5,
+        "candidate_size": 100
+      },
+      "implicit_als": {
+        "source": "outputs/chinh_thuc_cloud_20261026/chuong_4/tuning/implicit_als/implicit_als_lat32_reg0.1_con1/model",
+        "seed": 42,
+        "latent_factors": 32,
+        "regularization": 0.1,
+        "confidence_scale": 1
+      },
+      "m2": {
+        "source": "outputs/chinh_thuc_cloud_20261026/chuong_4/m2_tuning/model",
+        "alpha": 0.75,
+        "history_threshold": 10,
+        "validation_mean_ndcg_at_10_n135": 0.045491914679283825
+      },
+      "popularity": {
+        "source": "refit on release train.parquet (as in the official test)"
+      }
+    }
+  },
+  "local_model_version": "demo-chinh-thuc-20261026",
+  "first_health_call_seconds": 0.56,
+  "n_requests": 19,
+  "n_match": 19,
+  "max_abs_score_diff": 3.3306690738754696e-16,
+  "local_environment": {
+    "platform": "Windows-10-10.0.26200-SP0",
+    "python": "3.11.9",
+    "numpy": "2.4.6",
+    "scipy": "1.17.1",
+    "fastapi": "0.141.1"
+  },
+  "rows": [
+    {
+      "request": {
+        "user_id": "2",
+        "k": 10,
+        "model": "pure_svd"
+      },
+      "status_local": 200,
+      "status_remote": 200,
+      "n_items": 10,
+      "same_order": true,
+      "same_other_fields": true,
+      "max_abs_score_diff": 5.551115123125783e-17,
+      "match": true
+    },
+    {
+      "request": {
+        "user_id": "2",
+        "k": 10,
+        "model": "m1"
+      },
+      "status_local": 200,
+      "status_remote": 200,
+      "n_items": 10,
+      "same_order": true,
+      "same_other_fields": true,
+      "max_abs_score_diff": 5.551115123125783e-17,
+      "match": true
+    },
+    {
+      "request": {
+        "user_id": "2",
+        "k": 10,
+        "model": "implicit_als"
+      },
+      "status_local": 200,
+      "status_remote": 200,
+      "n_items": 10,
+      "same_order": true,
+      "same_other_fields": true,
+      "max_abs_score_diff": 0.0,
+      "match": true
+    },
+    {
+      "request": {
+        "user_id": "3",
+        "k": 10,
+        "model": "pure_svd"
+      },
+      "status_local": 200,
+      "status_remote": 200,
+      "n_items": 10,
+      "same_order": true,
+      "same_other_fields": true,
+      "max_abs_score_diff": 6.938893903907228e-18,
+      "match": true
+    },
+    {
+      "request": {
+        "user_id": "3",
+        "k": 10,
+        "model": "m1"
+      },
+      "status_local": 200,
+      "status_remote": 200,
+      "n_items": 10,
+      "same_order": true,
+      "same_other_fields": true,
+      "max_abs_score_diff": 6.938893903907228e-18,
+      "match": true
+    },
+    {
+      "request": {
+        "user_id": "3",
+        "k": 10,
+        "model": "implicit_als"
+      },
+      "status_local": 200,
+      "status_remote": 200,
+      "n_items": 10,
+      "same_order": true,
+      "same_other_fields": true,
+      "max_abs_score_diff": 0.0,
+      "match": true
+    },
+    {
+      "request": {
+        "user_id": "100",
+        "k": 10,
+        "model": "pure_svd"
+      },
+      "status_local": 200,
+      "status_remote": 200,
+      "n_items": 10,
+      "same_order": true,
+      "same_other_fields": true,
+      "max_abs_score_diff": 0.0,
+      "match": true
+    },
+    {
+      "request": {
+        "user_id": "100",
+        "k": 10,
+        "model": "m1"
+      },
+      "status_local": 200,
+      "status_remote": 200,
+      "n_items": 10,
+      "same_order": true,
+      "same_other_fields": true,
+      "max_abs_score_diff": 0.0,
+      "match": true
+    },
+    {
+      "request": {
+        "user_id": "100",
+        "k": 10,
+        "model": "implicit_als"
+      },
+      "status_local": 200,
+      "status_remote": 200,
+      "n_items": 10,
+      "same_order": true,
+      "same_other_fields": true,
+      "max_abs_score_diff": 0.0,
+      "match": true
+    },
+    {
+      "request": {
+        "user_id": "1000",
+        "k": 10,
+        "model": "pure_svd"
+      },
+      "status_local": 404,
+      "status_remote": 404,
+      "n_items": 0,
+      "same_order": true,
+      "same_other_fields": true,
+      "max_abs_score_diff": 0.0,
+      "match": true
+    },
+    {
+      "request": {
+        "user_id": "1000",
+        "k": 10,
+        "model": "m1"
+      },
+      "status_local": 404,
+      "status_remote": 404,
+      "n_items": 0,
+      "same_order": true,
+      "same_other_fields": true,
+      "max_abs_score_diff": 0.0,
+      "match": true
+    },
+    {
+      "request": {
+        "user_id": "1000",
+        "k": 10,
+        "model": "implicit_als"
+      },
+      "status_local": 404,
+      "status_remote": 404,
+      "n_items": 0,
+      "same_order": true,
+      "same_other_fields": true,
+      "max_abs_score_diff": 0.0,
+      "match": true
+    },
+    {
+      "request": {
+        "user_id": "2100",
+        "k": 10,
+        "model": "pure_svd"
+      },
+      "status_local": 200,
+      "status_remote": 200,
+      "n_items": 10,
+      "same_order": true,
+      "same_other_fields": true,
+      "max_abs_score_diff": 6.938893903907228e-18,
+      "match": true
+    },
+    {
+      "request": {
+        "user_id": "2100",
+        "k": 10,
+        "model": "m1"
+      },
+      "status_local": 200,
+      "status_remote": 200,
+      "n_items": 10,
+      "same_order": true,
+      "same_other_fields": true,
+      "max_abs_score_diff": 6.938893903907228e-18,
+      "match": true
+    },
+    {
+      "request": {
+        "user_id": "2100",
+        "k": 10,
+        "model": "implicit_als"
+      },
+      "status_local": 200,
+      "status_remote": 200,
+      "n_items": 10,
+      "same_order": true,
+      "same_other_fields": true,
+      "max_abs_score_diff": 0.0,
+      "match": true
+    },
+    {
+      "request": {
+        "history": [
+          {
+            "item_id": "89"
+          },
+          {
+            "item_id": "289"
+          },
+          {
+            "item_id": "292"
+          }
+        ],
+        "k": 10
+      },
+      "status_local": 200,
+      "status_remote": 200,
+      "n_items": 10,
+      "same_order": true,
+      "same_other_fields": true,
+      "max_abs_score_diff": 3.3306690738754696e-16,
+      "match": true
+    },
+    {
+      "request": {
+        "history": [
+          {
+            "item_id": "89"
+          }
+        ],
+        "k": 10
+      },
+      "status_local": 200,
+      "status_remote": 200,
+      "n_items": 10,
+      "same_order": true,
+      "same_other_fields": true,
+      "max_abs_score_diff": 0.0,
+      "match": true
+    },
+    {
+      "request": {
+        "history": [],
+        "k": 10
+      },
+      "status_local": 200,
+      "status_remote": 200,
+      "n_items": 10,
+      "same_order": true,
+      "same_other_fields": true,
+      "max_abs_score_diff": 0.0,
+      "match": true
+    },
+    {
+      "request": {
+        "user_id": "2",
+        "k": 10,
+        "model": "m1",
+        "lambda_": 0.5,
+        "beta": 0.25
+      },
+      "status_local": 200,
+      "status_remote": 200,
+      "n_items": 10,
+      "same_order": true,
+      "same_other_fields": true,
+      "max_abs_score_diff": 5.551115123125783e-17,
+      "match": true
+    }
+  ]
+}

@@ -67,6 +67,11 @@ class UserHistoryResponse(BaseModel):
     items: list[HistoryItemResponse]
 
 
+class TestTargetsResponse(BaseModel):
+    user_id: str
+    items: list[ArtistResponse]
+
+
 class UserSummary(BaseModel):
     user_id: str
     history_size: int

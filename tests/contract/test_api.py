@@ -97,3 +97,18 @@ def test_cors_allows_local_frontends_on_any_port(
         "/recommend", headers={"Origin": origin, "Access-Control-Request-Method": "POST"}
     )
     assert (response.headers.get("access-control-allow-origin") == origin) is allowed
+
+
+def test_test_targets_are_optional_and_sorted(demo_release_dir: Path) -> None:
+    def load() -> DemoService:
+        return DemoService(load_release(demo_release_dir))
+
+    with TestClient(create_app(load, lambda: {"1": ["2", "3"]})) as with_targets:
+        body = with_targets.get("/users/1/test-targets").json()
+        assert body["user_id"] == "1" and {a["item_id"] for a in body["items"]} == {"2", "3"}
+        listeners = [a["listeners"] for a in body["items"]]
+        assert listeners == sorted(listeners, reverse=True)
+        assert with_targets.get("/users/2/test-targets").json()["items"] == []
+        assert with_targets.get("/users/999/test-targets").status_code == 404
+    with TestClient(create_app(load, lambda: None)) as without:
+        assert without.get("/users/1/test-targets").status_code == 503

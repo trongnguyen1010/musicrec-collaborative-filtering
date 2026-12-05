@@ -81,7 +81,7 @@ class DemoService:
         for frame in known:
             for user, group in frame.groupby("user_id"):
                 self._masks.setdefault(str(user), set()).update(group.item_id)
-        self._train_users = set(release.train.user_id)
+        self._train_users = frozenset(release.train.user_id)
         self._listeners = release.train.groupby("item_id").user_id.nunique().to_dict()
         self._m2_catalog = set(release.m2.catalog)
         # Unknown counts get the middle proxy level: log2(1+c) halfway between the
@@ -94,6 +94,11 @@ class DemoService:
     def users(self) -> list[str]:
         """Train users in numeric order."""
         return sorted(self._train_users, key=lambda u: (not u.isdecimal(), len(u), u))
+
+    @property
+    def users_set(self) -> frozenset[str]:
+        """Train users, for membership checks."""
+        return self._train_users
 
     def masked_items(self, user_id: str) -> set[str]:
         """Train plus validation artists of a user, the official test mask."""

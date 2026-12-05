@@ -1,10 +1,13 @@
 """FastAPI entry point serving a verified demo release (see scripts/export_release.py).
 
-Environment: MUSICREC_RELEASE_DIR (release directory) and MUSICREC_CORS_ORIGINS
-(comma-separated origins allowed to call the API from a browser, e.g. the Vercel domain).
+Environment: MUSICREC_RELEASE_DIR (release directory), MUSICREC_TEST_TARGETS (official test
+artists per user, scripts/export_test_targets.py; optional, only shown after recommending)
+and MUSICREC_CORS_ORIGINS (comma-separated origins allowed to call the API from a browser,
+e.g. the Vercel domain).
 Local frontends on localhost or 127.0.0.1 are allowed on any port.
 """
 
+import json
 import os
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
@@ -23,6 +26,7 @@ from musicrec.api.schemas import (
     RecommendationResponse,
     RecommendRequest,
     RecommendResponse,
+    TestTargetsResponse,
     UserHistoryResponse,
     UserSummary,
 )
@@ -36,6 +40,7 @@ from musicrec.serving.service import (
 )
 
 DEFAULT_RELEASE_DIR = "artifacts/releases/demo-chinh-thuc-20261026"
+DEFAULT_TEST_TARGETS = "artifacts/evaluation/test_targets_chinh_thuc_20261026.json"
 LOCAL_ORIGIN_REGEX = r"http://(localhost|127\.0\.0\.1)(:\d+)?"
 
 
@@ -43,16 +48,29 @@ def _load_from_environment() -> DemoService:
     return DemoService(load_release(Path(os.getenv("MUSICREC_RELEASE_DIR", DEFAULT_RELEASE_DIR))))
 
 
+def _targets_from_environment() -> dict[str, list[str]] | None:
+    """Official test artists per user, or None when the file is absent (feature hidden)."""
+    path = Path(os.getenv("MUSICREC_TEST_TARGETS", DEFAULT_TEST_TARGETS))
+    if not path.is_file():
+        return None
+    users: dict[str, list[str]] = json.loads(path.read_text(encoding="utf-8"))["users"]
+    return users
+
+
 def _artist(info: ArtistInfo) -> dict[str, Any]:
     return asdict(info)
 
 
-def create_app(load_service: Callable[[], DemoService] = _load_from_environment) -> FastAPI:
+def create_app(
+    load_service: Callable[[], DemoService] = _load_from_environment,
+    load_targets: Callable[[], dict[str, list[str]] | None] = _targets_from_environment,
+) -> FastAPI:
     """Build the app; the service is loaded once at startup, never per request."""
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.service = load_service()
+        app.state.targets = load_targets()
         yield
 
     app = FastAPI(title="MusicRec API", version="0.2.0", lifespan=lifespan)
@@ -146,6 +164,27 @@ def create_app(load_service: Callable[[], DemoService] = _load_from_environment)
                 HistoryItemResponse(listening_count=count, split=split, **_artist(svc.artist(item)))
                 for split, item, count in frames[:limit]
             ],
+        )
+
+    @app.get("/users/{user_id}/test-targets", response_model=TestTargetsResponse)
+    def test_targets(request: Request, user_id: str) -> TestTargetsResponse:
+        """Official test artists of a user, to check a list after it was produced.
+
+        The models never read these; train and validation stay the only input. Targets
+        outside the train catalog are left out, as in the official evaluation.
+        """
+        svc = service(request)
+        targets: dict[str, list[str]] | None = request.app.state.targets
+        if targets is None:
+            raise HTTPException(status_code=503, detail="Test targets are not loaded")
+        if user_id not in svc.users_set:
+            raise HTTPException(status_code=404, detail=f"Unknown user_id: {user_id}")
+        items = sorted(
+            (svc.artist(item) for item in targets.get(user_id, [])),
+            key=lambda a: (-a.listeners, a.name.casefold(), a.item_id),
+        )
+        return TestTargetsResponse(
+            user_id=user_id, items=[ArtistResponse(**_artist(a)) for a in items]
         )
 
     @app.post("/recommend", response_model=RecommendResponse)

@@ -15,7 +15,13 @@ import {
   Sweep,
   usePaged,
 } from "@/components/ui";
-import { api, type Recommendation, type RecommendResponse, type UserHistory } from "@/lib/api";
+import {
+  api,
+  type Artist,
+  type Recommendation,
+  type RecommendResponse,
+  type UserHistory,
+} from "@/lib/api";
 import { int, num, signedPct } from "@/lib/format";
 import { m1Grid, warm } from "@/lib/results";
 import { useApi } from "@/lib/use-api";
@@ -32,6 +38,26 @@ const fmt1 = (v: number) => num(v, 1);
 const fmtInt = (v: number) => int(v);
 const fmtPct = (v: number) => `${v > 0 ? "+" : ""}${num(v, 1)}%`;
 
+/**
+ * Users to replay in a presentation, read from outputs/demo/truong_hop_sai_20261205/truong_hop.json
+ * (scripts/tim_truong_hop_sai.py, K = 10, M1 at the pinned configuration).
+ */
+const EXAMPLES = [
+  { user: "1788", label: "trúng 5/5" },
+  { user: "286", label: "trúng 5/5" },
+  { user: "1002", label: "trượt cả 3 mô hình" },
+  { user: "1018", label: "trượt, nghe metal ít người nghe" },
+  { user: "1014", label: "PureSVD trượt, M1 trúng" },
+] as const;
+
+/** Binary NDCG@K against the official test artists, as in the evaluator. */
+function ndcg(items: Recommendation[], targets: Set<string>): number {
+  const ideal = Array.from({ length: Math.min(items.length, targets.size) }, (_, r) => 1 / Math.log2(r + 2));
+  const best = ideal.reduce((a, b) => a + b, 0);
+  const dcg = items.reduce((sum, item, r) => sum + (targets.has(item.item_id) ? 1 / Math.log2(r + 2) : 0), 0);
+  return best ? dcg / best : 0;
+}
+
 export function ExistingUser() {
   const users = useApi("users", api.users);
   const [picked, setPicked] = useState<string | null>(null);
@@ -41,6 +67,7 @@ export function ExistingUser() {
   const [lambda, setLambda] = useState<(typeof LAMBDAS)[number]>(PINNED.lambda);
   const [beta, setBeta] = useState<(typeof BETAS)[number]>(PINNED.beta);
   const [applied, setApplied] = useState(true);
+  const [reveal, setReveal] = useState(false);
   const userId = picked ?? users.data?.[0]?.user_id ?? null;
   const known = useMemo(() => new Set(users.data?.map((u) => u.user_id)), [users.data]);
   // M1 with lambda = 1, beta = 0 keeps the PureSVD order exactly (tested in the backend).
@@ -64,6 +91,9 @@ export function ExistingUser() {
   const als = useApi(userId && mode === "als" && `als:${userId}:${k}`, () =>
     api.recommend({ user_id: userId!, k: Number(k), model: "implicit_als" }),
   );
+  const targets = useApi(userId && reveal && `test:${userId}`, () => api.testTargets(userId!));
+  const answer = reveal && targets.data ? targets.data.items : null;
+  const hits = useMemo(() => (answer ? new Set(answer.map((a) => a.item_id)) : undefined), [answer]);
 
   function choose(value: string) {
     setDraft(value);
@@ -77,7 +107,7 @@ export function ExistingUser() {
     setDraft(user);
   }
 
-  const error = users.error ?? base.error ?? reranked.error ?? als.error;
+  const error = users.error ?? base.error ?? reranked.error ?? als.error ?? targets.error;
   return (
     <div className="space-y-6">
       <header className="rise space-y-2">
@@ -135,6 +165,21 @@ export function ExistingUser() {
             options={K_OPTIONS.map((value) => ({ value, label: value }))}
           />
         </Field>
+        <Field label="Đáp án tập test">
+          <Toggle on={reveal} onChange={setReveal} />
+        </Field>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-muted">Ví dụ:</span>
+          {EXAMPLES.map((e) => (
+            <button
+              key={e.user}
+              onClick={() => choose(e.user)}
+              className={`rounded-full border px-3 py-1 hover:border-ice ${userId === e.user ? "border-ice text-ice" : "border-border"}`}
+            >
+              <span className="font-mono">{e.user}</span> <span className="text-muted">· {e.label}</span>
+            </button>
+          ))}
         </div>
         {mode === "compare" && (
           <div className="flex flex-wrap items-end gap-x-8 gap-y-4 border-t border-border pt-4">
@@ -165,13 +210,30 @@ export function ExistingUser() {
               {(base.loading || reranked.loading) && !reranked.latest && (
                 <Spinner label="Đang gợi ý" />
               )}
+              {answer && hits && base.data && reranked.data && (
+                <TestCheck
+                  answer={answer}
+                  lists={[
+                    { name: "PureSVD", tone: "text-ice", items: base.data.recommendations },
+                    { name: applied ? "M1" : "M1 tắt", tone: "text-mint", items: reranked.data.recommendations },
+                  ]}
+                />
+              )}
               {base.latest && reranked.latest && (
-                <Comparison base={base.latest} m1={reranked.latest} applied={applied} />
+                <Comparison base={base.latest} m1={reranked.latest} applied={applied} hits={hits} />
               )}
             </>
           )}
           {mode === "als" && als.loading && !als.latest && <Spinner label="Đang gợi ý" />}
-          {mode === "als" && als.latest && <AlsList data={als.latest} userId={userId ?? ""} />}
+          {mode === "als" && answer && hits && als.data && (
+            <TestCheck
+              answer={answer}
+              lists={[{ name: "Implicit ALS", tone: "text-ice", items: als.data.recommendations }]}
+            />
+          )}
+          {mode === "als" && als.latest && (
+            <AlsList data={als.latest} userId={userId ?? ""} hits={hits} />
+          )}
         </div>
       </div>
     </div>
@@ -220,6 +282,93 @@ function History({ history, loading }: { history?: UserHistory; loading: boolean
   );
 }
 
+function Toggle({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <button
+      role="switch"
+      aria-checked={on}
+      onClick={() => onChange(!on)}
+      className="flex items-center gap-3 font-medium"
+    >
+      <span className={`relative h-6 w-11 rounded-full transition-colors ${on ? "bg-mint" : "bg-white/15"}`}>
+        <motion.span
+          layout
+          transition={{ type: "spring", stiffness: 500, damping: 30 }}
+          className={`absolute top-0.5 size-5 rounded-full bg-white ${on ? "right-0.5" : "left-0.5"}`}
+        />
+      </span>
+      {on ? "Bật" : "Tắt"}
+    </button>
+  );
+}
+
+/**
+ * The user's official test artists next to each list: hits, NDCG@K and which artists were
+ * found. The models never see these artists; they are fetched only to grade the lists.
+ */
+function TestCheck({
+  answer,
+  lists,
+}: {
+  answer: Artist[];
+  lists: { name: string; tone: string; items: Recommendation[] }[];
+}) {
+  const targets = new Set(answer.map((a) => a.item_id));
+  const found = lists.map((l) => new Set(l.items.map((i) => i.item_id)));
+  return (
+    <Card className="space-y-4">
+      <div>
+        <h2 className="font-semibold">Đối chiếu với tập kiểm thử</h2>
+        <p className="text-sm text-muted">
+          Nghệ sĩ người dùng nghe trong tập test, mô hình không được thấy khi gợi ý. Chỉ tính nghệ sĩ
+          có trong tập train, như đánh giá chính thức.
+        </p>
+      </div>
+      {answer.length === 0 ? (
+        <p className="text-sm text-muted">Người dùng này không có nghệ sĩ nào trong tập test.</p>
+      ) : (
+        <>
+          <div className="flex flex-wrap gap-x-8 gap-y-3">
+            {lists.map((l) => {
+              const hit = l.items.filter((i) => targets.has(i.item_id)).length;
+              return (
+                <div key={l.name} className="space-y-1">
+                  <span className={`block text-sm font-semibold ${l.tone}`}>{l.name}</span>
+                  <p className="flex items-baseline gap-3">
+                    <span className={`text-2xl font-bold ${hit ? "text-mint" : "text-blush"}`}>
+                      {hit}/{l.items.length}
+                    </span>
+                    <span className="text-sm text-muted">trúng</span>
+                    <span className="font-mono text-sm">
+                      NDCG@{l.items.length} = {num(ndcg(l.items, targets), 3)}
+                    </span>
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+          <ul className="flex flex-wrap gap-2">
+            {answer.map((a) => {
+              const by = lists.filter((_, i) => found[i].has(a.item_id)).map((l) => l.name);
+              return (
+                <li
+                  key={a.item_id}
+                  className={`flex items-center gap-2 rounded-full py-1 pl-1 pr-3 text-sm ${by.length ? "bg-mint-soft text-mint" : "bg-surface-2 text-muted"}`}
+                >
+                  <ArtistAvatar name={a.name} src={a.picture_url} size={22} />
+                  <span className="font-medium">{a.name}</span>
+                  <span className="font-mono text-xs">{int(a.listeners)} người nghe</span>
+                  {by.length > 0 && <span className="text-xs">✓ {by.join(", ")}</span>}
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+    </Card>
+  );
+}
+
 type Lambda = (typeof LAMBDAS)[number];
 type Beta = (typeof BETAS)[number];
 
@@ -235,23 +384,7 @@ function M1Inputs(props: {
   return (
     <>
       <Field label="M1">
-        <button
-          role="switch"
-          aria-checked={applied}
-          onClick={() => setApplied(!applied)}
-          className="flex items-center gap-3 font-medium"
-        >
-          <span
-            className={`relative h-6 w-11 rounded-full transition-colors ${applied ? "bg-mint" : "bg-white/15"}`}
-          >
-            <motion.span
-              layout
-              transition={{ type: "spring", stiffness: 500, damping: 30 }}
-              className={`absolute top-0.5 size-5 rounded-full bg-white ${applied ? "right-0.5" : "left-0.5"}`}
-            />
-          </span>
-          {applied ? "Bật" : "Tắt"}
-        </button>
+        <Toggle on={applied} onChange={setApplied} />
       </Field>
       <div className={`flex flex-wrap gap-x-8 gap-y-4 ${applied ? "" : "pointer-events-none opacity-40"}`}>
         <Field label="λ · độ liên quan">
@@ -348,10 +481,12 @@ function Comparison({
   base,
   m1,
   applied,
+  hits,
 }: {
   base: RecommendResponse;
   m1: RecommendResponse;
   applied: boolean;
+  hits?: Set<string>;
 }) {
   const baseRank = new Map(base.recommendations.map((r) => [r.item_id, r.rank]));
   const m1Rank = new Map(m1.recommendations.map((r) => [r.item_id, r.rank]));
@@ -362,15 +497,15 @@ function Comparison({
     <>
       <Card className="relative space-y-4 overflow-hidden">
         <Sweep trigger={m1.recommendations.map((r) => r.item_id).join(",")} />
-        <Legend />
+        <Legend showHits={hits !== undefined} />
         <div className="overflow-x-auto">
           <div className="grid min-w-[640px] grid-cols-[1fr_80px_1fr] gap-x-3">
             <h3 className="mb-2 font-semibold text-ice">PureSVD</h3>
             <span />
             <h3 className="mb-2 font-semibold text-mint">{applied ? "M1" : "M1 tắt"}</h3>
-            <Column items={base.recommendations} max={max} />
+            <Column items={base.recommendations} max={max} hits={hits} />
             <Connectors base={base.recommendations} m1Rank={m1Rank} n={n} />
-            <Column items={m1.recommendations} max={max} baseRank={baseRank} />
+            <Column items={m1.recommendations} max={max} baseRank={baseRank} hits={hits} />
           </div>
         </div>
         {dropped.length > 0 && (
@@ -388,7 +523,7 @@ function Comparison({
   );
 }
 
-function Legend() {
+function Legend({ showHits }: { showHits: boolean }) {
   return (
     <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted">
       <span className="flex items-center gap-2">
@@ -403,6 +538,11 @@ function Legend() {
       <span className="flex items-center gap-2">
         <Badge tone="mint">mới</Badge> M1 đưa vào
       </span>
+      {showHits && (
+        <span className="flex items-center gap-2">
+          <Badge tone="mint">✓ test</Badge> có trong tập test (gợi ý đúng)
+        </span>
+      )}
       <span>Thanh ngang: số người nghe trên train (càng dài càng phổ biến)</span>
     </div>
   );
@@ -412,10 +552,12 @@ function Column({
   items,
   max,
   baseRank,
+  hits,
 }: {
   items: Recommendation[];
   max: number;
   baseRank?: Map<string, number>;
+  hits?: Set<string>;
 }) {
   return (
     <ol className="relative" style={{ height: items.length * ROW }}>
@@ -430,7 +572,7 @@ function Column({
               animate={{ opacity: 1, x: 0, top: (item.rank - 1) * ROW }}
               exit={{ opacity: 0, x: 16 }}
               transition={{ type: "spring", stiffness: 260, damping: 28 }}
-              className="absolute inset-x-0 flex items-center gap-2.5"
+              className={`absolute inset-x-0 flex items-center gap-2.5 rounded-xl pr-2 ${hits?.has(item.item_id) ? "bg-mint-soft ring-1 ring-mint/60" : ""}`}
               style={{ height: ROW }}
             >
               <span className="w-5 text-right font-mono text-sm tabular-nums text-muted">
@@ -441,6 +583,7 @@ function Column({
                 <div className="flex items-center gap-2">
                   <span className="truncate font-medium">{item.name}</span>
                   {delta !== undefined && <Delta delta={delta} />}
+                  {hits?.has(item.item_id) && <Badge tone="mint">✓ test</Badge>}
                 </div>
                 <div className="flex items-center gap-2">
                   <ListenerBar share={listenerShare(item.listeners, max)} />
@@ -509,7 +652,15 @@ function Connectors({
   );
 }
 
-function AlsList({ data, userId }: { data: RecommendResponse; userId: string }) {
+function AlsList({
+  data,
+  userId,
+  hits,
+}: {
+  data: RecommendResponse;
+  userId: string;
+  hits?: Set<string>;
+}) {
   const paged = usePaged(data.recommendations, 5, `${userId}:${data.recommendations.length}`);
   return (
     <Card glow="ice" className="relative overflow-hidden">
@@ -523,6 +674,7 @@ function AlsList({ data, userId }: { data: RecommendResponse; userId: string }) 
       <RecommendationList
         items={paged.visible}
         maxListeners={Math.max(...data.recommendations.map((r) => r.listeners))}
+        highlight={hits && ((item) => (hits.has(item.item_id) ? "✓ test" : null))}
       />
       <Pager label="Trang gợi ý ALS" {...paged} />
     </Card>
